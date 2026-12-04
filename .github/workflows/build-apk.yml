@@ -28,11 +28,11 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
     steps:
-      # 1. Download project
+      # 1. Checkout project
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Install Java
+      # 2. Setup Java 21
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -40,12 +40,37 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      # 3. Install Android SDK
+      # 3. Setup Android SDK
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools
 
-      # 4. Prepare debug signing keystore
-      - name: Restore or generate debug keystore
+      # 4. Accept Android SDK licenses
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -e
+          yes | sdkmanager --licenses
+          sdkmanager --version
+
+      # 5. Verify Gradle wrapper
+      - name: Verify Gradle wrapper
+        shell: bash
+        run: |
+          set -e
+
+          if [ ! -f gradlew ]; then
+            echo "ERROR: gradlew not found!"
+            exit 1
+          fi
+
+          chmod +x gradlew
+
+      # 6. Prepare debug keystore
+      - name: Prepare debug keystore
         shell: bash
         run: |
           set -e
@@ -66,29 +91,26 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      # 5. Make Gradle executable
-      - name: Ensure gradlew is executable
-        run: chmod +x gradlew
-
-      # 6. Run tests
+      # 7. Run unit tests
       - name: Run Robolectric unit and UI tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
-      # 7. Build Debug APK
+      # 8. Build Debug APK
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      # 8. Prepare APK output
-      - name: Copy Debug APK
+      # 9. Prepare output folder
+      - name: Prepare APK output
         shell: bash
         run: |
           set -e
+
           mkdir -p dist
 
           cp app/build/outputs/apk/debug/app-debug.apk \
             dist/KemKage-debug.apk
 
-      # 9. Build Release APK when signing secrets exist
+      # 10. Build Release APK
       - name: Build Release APK
         shell: bash
         run: |
@@ -102,8 +124,8 @@ jobs:
 
             KEYSTORE_PATH="$GITHUB_WORKSPACE/release-keystore.jks"
 
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode \
-              > "$KEYSTORE_PATH"
+            printf '%s' "$KEYSTORE_BASE64" | \
+              base64 --decode > "$KEYSTORE_PATH"
 
             ./gradlew :app:assembleRelease --no-daemon
 
@@ -111,12 +133,12 @@ jobs:
               dist/KemKage-release.apk
 
           else
-            echo "Release signing secrets are not configured."
-            echo "Debug APK will still be uploaded."
+            echo "Release signing secrets are missing."
+            echo "Skipping Release build."
           fi
 
-      # 10. Upload APK files
-      - name: Upload KemKage APK Artifacts
+      # 11. Upload APK files
+      - name: Upload KemKage APK
         uses: actions/upload-artifact@v4
         with:
           name: KemKage-APK
