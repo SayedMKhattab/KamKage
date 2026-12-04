@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Reuse the project's existing launcher artwork instead of referencing
+         the missing @drawable/kemkage_launcher_logo resource. -->
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/kemkage_launcher_logo"
+        android:drawable="@mipmap/ic_launcher"
         android:gravity="center" />
 </layer-list>
