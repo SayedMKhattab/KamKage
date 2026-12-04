@@ -48,13 +48,18 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools
 
-      # 4. Accept Android SDK licenses
-      - name: Accept Android SDK licenses
+      # 4. Verify Android SDK
+      - name: Verify Android SDK
         shell: bash
         run: |
           set -e
-          yes | sdkmanager --licenses
-          sdkmanager --version
+
+          echo "Checking Android SDK..."
+
+          test -d "$ANDROID_HOME/platform-tools"
+
+          echo "Android SDK is ready."
+          adb version
 
       # 5. Verify Gradle wrapper
       - name: Verify Gradle wrapper
@@ -99,7 +104,7 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      # 9. Prepare output folder
+      # 9. Prepare APK output
       - name: Prepare APK output
         shell: bash
         run: |
@@ -110,7 +115,9 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk \
             dist/KemKage-debug.apk
 
-      # 10. Build Release APK
+          echo "Debug APK created successfully."
+
+      # 10. Build Release APK if signing secrets exist
       - name: Build Release APK
         shell: bash
         run: |
@@ -132,12 +139,26 @@ jobs:
             cp app/build/outputs/apk/release/app-release.apk \
               dist/KemKage-release.apk
 
+            echo "Release APK created successfully."
+
           else
             echo "Release signing secrets are missing."
             echo "Skipping Release build."
           fi
 
-      # 11. Upload APK files
+      # 11. Check generated APK files
+      - name: Verify APK files
+        shell: bash
+        run: |
+          set -e
+
+          echo "Generated APK files:"
+
+          ls -lh dist/
+
+          test -s dist/KemKage-debug.apk
+
+      # 12. Upload APK artifacts
       - name: Upload KemKage APK
         uses: actions/upload-artifact@v4
         with:
