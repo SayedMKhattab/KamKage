@@ -1,0 +1,548 @@
+package com.example
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.BattleRewardSummary
+import com.example.data.CharacterCatalog
+import com.example.data.CustomSpriteRepository
+import com.example.data.EquipmentCatalog
+import com.example.data.GameDifficulty
+import com.example.data.PlayerProgress
+import com.example.data.ProgressRepository
+import com.example.data.SkillTreeCatalog
+import com.example.data.SpriteAnimSlot
+import com.example.data.StageCatalog
+import com.example.data.calculateBattleStarRating
+import com.example.engine.CombatEngine
+import com.example.engine.CombatInputState
+import com.example.engine.FighterActionState
+import com.example.multiplayer.InputEdgeTracker
+import com.example.multiplayer.LobbySyncState
+import com.example.multiplayer.MpPacket
+import com.example.multiplayer.MpPacketCodec
+import com.example.multiplayer.MultiplayerBattleCoordinator
+import com.example.multiplayer.MultiplayerMode
+import com.example.multiplayer.MultiplayerRole
+import com.example.ui.GameScreen
+import com.example.ui.GearScreenMode
+import com.example.ui.screens.CharacterCreationScreen
+import com.example.ui.screens.MainMenuScreen
+import com.example.ui.screens.RewardsScreen
+import com.example.ui.screens.StageSelectionScreen
+import com.example.ui.theme.KemKageTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.FileOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w800dp-h400dp-land")
+class ExampleRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `app name is KemKage`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertEquals("KemKage", appName)
+    }
+
+    @Test
+    fun `all Konoha village, sprite frames and portrait drawables decode locally`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val resIds = listOf(
+            R.drawable.bg_konoha_village,
+            R.drawable.portrait_naruto,
+            R.drawable.portrait_sasuke,
+            R.drawable.portrait_sakura,
+            R.drawable.portrait_kakashi,
+            R.drawable.portrait_rock_lee,
+            R.drawable.portrait_might_guy,
+            R.drawable.portrait_itachi,
+            R.drawable.portrait_pain,
+            R.drawable.portrait_deidara,
+            R.drawable.portrait_sasori,
+            R.drawable.portrait_kisame,
+            R.drawable.portrait_madara,
+            R.drawable.portrait_minato,
+            R.drawable.portrait_jiraiya,
+            R.drawable.portrait_gaara,
+            R.drawable.sprite_naruto_idle,
+            R.drawable.sprite_naruto_walk,
+            R.drawable.sprite_naruto_run,
+            R.drawable.sprite_naruto_jump,
+            R.drawable.sprite_naruto_attack,
+            R.drawable.sprite_naruto_special,
+            R.drawable.sprite_naruto_victory,
+            R.drawable.sprite_madara_special,
+            R.drawable.sprite_kaelen_idle,
+            R.drawable.sprite_anbu_idle,
+            R.drawable.img_arena_watchtower_1796409122451,
+            R.drawable.img_arena_eclipse_1796409138555
+        )
+        resIds.forEach { id ->
+            val bmp = BitmapFactory.decodeResource(context.resources, id)
+            assertNotNull("Drawable $id failed to decode", bmp)
+            assertTrue("Drawable $id has zero dimensions", bmp.width > 0 && bmp.height > 0)
+        }
+    }
+
+    @Test
+    fun `scenario 1 and 2 character creation validates inputs and persists profile across launches`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking { repo.persistNow(PlayerProgress()) }
+
+        var createdCount = 0
+        composeRule.setContent {
+            KemKageTheme {
+                CharacterCreationScreen(
+                    onCreateProfile = { name, age ->
+                        val ok = repo.createProfile(name, age)
+                        if (ok) createdCount++
+                        ok
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Empty submission shows validation error
+        composeRule.onNodeWithTag("create_character_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("creation_error_text").assertIsDisplayed()
+        assertEquals(0, createdCount)
+
+        // Valid name and age saves profile
+        composeRule.onNodeWithTag("player_name_input").performTextInput("Boruto")
+        composeRule.onNodeWithTag("player_age_input").performTextInput("12")
+        composeRule.onNodeWithTag("create_character_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, createdCount)
+        assertTrue(repo.progress.value.profileCreated)
+        assertEquals("Boruto", repo.progress.value.playerName)
+        assertEquals(12, repo.progress.value.playerAge)
+
+        // Persist explicitly & reload in a new ProgressRepository instance -> profile stays created
+        runBlocking {
+            repo.persistNow(repo.progress.value)
+            val repo2 = ProgressRepository(context)
+            repo2.loadBlocking()
+            assertTrue(repo2.progress.value.profileCreated)
+            assertEquals("Boruto", repo2.progress.value.playerName)
+            assertEquals(12, repo2.progress.value.playerAge)
+            repo2.persistNow(PlayerProgress())
+        }
+    }
+
+    @Test
+    fun `scenario 3 4 and 5 main menu navigation arrows selection and locked character behavior`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking { repo.persistNow(PlayerProgress(profileCreated = true, playerName = "Naruto", playerAge = 12)) }
+
+        var navigatedTo: GameScreen? = null
+        var activeProgress = repo.progress.value
+
+        composeRule.setContent {
+            KemKageTheme {
+                MainMenuScreen(
+                    progress = activeProgress,
+                    onSelectCharacter = { id ->
+                        val ok = repo.selectCharacter(id)
+                        activeProgress = repo.progress.value
+                        ok
+                    },
+                    onNavigate = { navigatedTo = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default character is free Child Naruto Uzumaki
+        composeRule.onNodeWithTag("displayed_character_name").assertIsDisplayed()
+        composeRule.onNodeWithText("CHILD NARUTO UZUMAKI").assertIsDisplayed()
+        composeRule.onNodeWithTag("select_character_button").assertIsNotEnabled() // Already selected
+
+        // Next character arrow cycles to Sakura (locked until Stage 2)
+        composeRule.onNodeWithTag("next_character_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("SAKURA HARUNO").assertIsDisplayed()
+        composeRule.onNodeWithTag("locked_character_badge").assertIsDisplayed()
+        assertFalse("Locked character must reject selection", repo.selectCharacter("sakura"))
+
+        // Previous character arrow returns to Child Naruto Uzumaki
+        composeRule.onNodeWithTag("prev_character_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("CHILD NARUTO UZUMAKI").assertIsDisplayed()
+
+        // Verify all 6 menu navigation options
+        composeRule.onNodeWithTag("enter_battle_button").performClick()
+        assertEquals(GameScreen.StageSelection, navigatedTo)
+
+        composeRule.onNodeWithTag("local_multiplayer_button").performClick()
+        assertEquals(GameScreen.LocalMultiplayer, navigatedTo)
+
+        composeRule.onNodeWithTag("settings_menu_button").performClick()
+        assertEquals(GameScreen.Settings, navigatedTo)
+
+        composeRule.onNodeWithTag("skill_tree_menu_button").performClick()
+        assertEquals(GameScreen.SkillTree, navigatedTo)
+
+        composeRule.onNodeWithTag("gear_upgrade_menu_button").performClick()
+        assertEquals(GameScreen.CharacterStatus(GearScreenMode.UPGRADE), navigatedTo)
+
+        composeRule.onNodeWithTag("store_menu_button").performClick()
+        assertEquals(GameScreen.CharacterStatus(GearScreenMode.STORE), navigatedTo)
+    }
+
+    @Test
+    fun `scenario 6 7 8 and 10 10-stage progression unlocks sequentially allows replay and preserves save`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking {
+            repo.persistNow(PlayerProgress(profileCreated = true, playerName = "KonohaHero", playerAge = 15))
+        }
+
+        assertEquals(10, StageCatalog.stages.size)
+        assertEquals(0, repo.progress.value.highestUnlockedStageIndex)
+
+        // Stage 1 win unlocks Stage 2 and Kaelen
+        val s1Summary = repo.recordBattleOutcome(StageCatalog.stages[0], victory = true, maxCombo = 5, remainingHp = 180f, maxHp = 200f)
+        assertEquals(1, s1Summary.stageNumber)
+        assertEquals(3, s1Summary.earnedStars)
+        assertFalse(s1Summary.isGoldenPerfectStars)
+        assertEquals(1, repo.progress.value.highestUnlockedStageIndex)
+        assertTrue("kaelen" in repo.progress.value.unlockedCharacterIds)
+
+        // Unlock remaining stages 2..10 sequentially
+        for (i in 1..8) {
+            repo.recordBattleOutcome(StageCatalog.stages[i], victory = true, maxCombo = 4, remainingHp = 100f, maxHp = 100f)
+            assertEquals(i + 1, repo.progress.value.highestUnlockedStageIndex)
+        }
+        // Final Stage 10 boss win unlocks Madara
+        repo.recordBattleOutcome(StageCatalog.stages[9], victory = true, maxCombo = 8, remainingHp = 100f, maxHp = 100f)
+        assertEquals(9, repo.progress.value.highestUnlockedStageIndex)
+        assertTrue("madara" in repo.progress.value.unlockedCharacterIds)
+
+        // Replay Stage 1 with lower stars -> never downgrades best stars or unlocks
+        repo.recordBattleOutcome(StageCatalog.stages[0], victory = true, maxCombo = 1, remainingHp = 30f, maxHp = 200f)
+        assertEquals(9, repo.progress.value.highestUnlockedStageIndex)
+        assertEquals(3, repo.progress.value.bestStarsForStage("stage_1"))
+
+        // Verify StageSelectionScreen renders Stage 1 enabled and Stage 2 locked when index == 0
+        composeRule.setContent {
+            KemKageTheme {
+                StageSelectionScreen(
+                    progress = PlayerProgress(profileCreated = true, highestUnlockedStageIndex = 0),
+                    onStartBattle = {},
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stage_button_stage_1").assertIsEnabled()
+        composeRule.onNodeWithTag("stage_button_stage_2").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `scenario 9 all star rating tiers and golden perfect 100 percent HP rewards UI work cleanly`() {
+        assertEquals(0 to false, calculateBattleStarRating(victory = false, remainingHp = 120f, maxHp = 200f))
+        assertEquals(1 to false, calculateBattleStarRating(victory = true, remainingHp = 99f, maxHp = 200f))
+        assertEquals(2 to false, calculateBattleStarRating(victory = true, remainingHp = 100f, maxHp = 200f))
+        assertEquals(2 to false, calculateBattleStarRating(victory = true, remainingHp = 168f, maxHp = 200f))
+        assertEquals(3 to false, calculateBattleStarRating(victory = true, remainingHp = 170f, maxHp = 200f))
+        assertEquals(3 to true, calculateBattleStarRating(victory = true, remainingHp = 200f, maxHp = 200f))
+
+        val goldenSummary = BattleRewardSummary(
+            stageNumber = 1,
+            stageTitle = "Konoha Training Grounds",
+            enemyName = "Shadow ANBU Operative",
+            victory = true,
+            remainingHpPercent = 100,
+            earnedStars = 3,
+            isGoldenPerfectStars = true,
+            goldEarned = 130,
+            xpEarned = 100,
+            oldLevel = 1,
+            newLevel = 2,
+            skillPointsGained = 1,
+            unlockedNextStageTitle = "Stage 2: Cherry Blossom Spar",
+            newlyUnlockedCharacters = listOf("Kaelen Kurosawa"),
+            maxCombo = 5,
+            stageIndex = 0
+        )
+
+        var action = ""
+        composeRule.setContent {
+            KemKageTheme {
+                RewardsScreen(
+                    summary = goldenSummary,
+                    canAdvanceNextStage = true,
+                    onNextStage = { action = "next" },
+                    onReplayStage = { action = "replay" },
+                    onReturnMainMenu = { action = "menu" }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("rewards_stars_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("golden_perfect_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("rewards_next_stage_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("next", action)
+        composeRule.onNodeWithTag("rewards_replay_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("replay", action)
+        composeRule.onNodeWithTag("rewards_main_menu_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("menu", action)
+    }
+
+    @Test
+    fun `naruto shippuden roster characters are playable and balanced`() {
+        val playableIds = CharacterCatalog.playableCharacters.map { it.id }.toSet()
+        assertTrue(playableIds.containsAll(listOf("naruto", "sasuke", "kakashi", "itachi", "madara", "minato", "gaara", "kaelen")))
+        CharacterCatalog.playableCharacters.forEach { hero ->
+            assertTrue("${hero.id} attack should be balanced", hero.baseAttack in 22..32)
+            assertTrue("${hero.id} HP should be balanced", hero.baseHp in 200..260)
+            assertTrue(hero.abilities.specialName.isNotBlank())
+            assertTrue(hero.abilities.techniqueName.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `naruto shadow clone jutsu, itachi amaterasu and genjutsu apply real gameplay effects`() {
+        val stage = StageCatalog.stages.first()
+
+        // Naruto: Shadow Clone Jutsu spawns 2 clones and damages enemy
+        val naruto = CharacterCatalog.getById("naruto")
+        val narutoEngine = CombatEngine(stage, naruto, PlayerProgress(selectedCharacterId = "naruto").computeStats(), GameDifficulty.CHUNIN)
+        narutoEngine.player.x = narutoEngine.enemy.x - 160f
+        narutoEngine.player.chakra = 100f
+        val hpBeforeClones = narutoEngine.enemy.hp
+        narutoEngine.step(0.016f, CombatInputState(secondaryPressed = true))
+        assertEquals("Shadow Clone Jutsu should spawn 2 clones", 2, narutoEngine.clones.size)
+        repeat(25) { narutoEngine.step(0.02f, CombatInputState()) }
+        assertTrue("Shadow clones should damage enemy", narutoEngine.enemy.hp < hpBeforeClones)
+
+        // Itachi: Amaterasu spawns burn zone and Genjutsu stuns target
+        val itachi = CharacterCatalog.getById("itachi")
+        val itachiEngine = CombatEngine(stage, itachi, PlayerProgress(selectedCharacterId = "itachi").computeStats(), GameDifficulty.CHUNIN)
+        itachiEngine.player.x = itachiEngine.enemy.x - 150f
+        itachiEngine.player.chakra = 100f
+        itachiEngine.step(0.016f, CombatInputState(specialPressed = true))
+        assertEquals("Amaterasu should spawn BurnZone", 1, itachiEngine.burnZones.size)
+        val hpBeforeBurn = itachiEngine.enemy.hp
+        repeat(35) { itachiEngine.step(0.02f, CombatInputState()) }
+        assertTrue("Amaterasu black flames should tick damage", itachiEngine.enemy.hp < hpBeforeBurn)
+
+        itachiEngine.player.chakra = 100f
+        itachiEngine.player.x = itachiEngine.enemy.x - 160f
+        itachiEngine.step(0.016f, CombatInputState(secondaryPressed = true))
+        repeat(20) { itachiEngine.step(0.02f, CombatInputState()) }
+        assertTrue("Tsukuyomi Genjutsu should stun target", itachiEngine.enemy.stunTimer > 0f)
+    }
+
+    @Test
+    fun `custom sprite repository imports PNG locally and lists missing official expansion assets`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = CustomSpriteRepository(context)
+        repo.clearCustomSprites("naruto")
+        repo.clearCustomSprites("tailed_beasts")
+
+        val missingBefore = repo.getMissingOfficialAssetsSummary().first { it.characterId == "tailed_beasts" }
+        assertEquals(7, missingBefore.expectedFilenames.size)
+        assertTrue(missingBefore.expectedFilenames.contains("tailed_beasts_idle.png"))
+
+        val tempFile = File(context.cacheDir, "test_beast_idle.png")
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        FileOutputStream(tempFile).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        val ok = repo.importSpriteFromUri("tailed_beasts", SpriteAnimSlot.IDLE, Uri.fromFile(tempFile))
+        assertTrue(ok)
+        assertTrue(repo.hasCustomSprite("tailed_beasts", SpriteAnimSlot.IDLE))
+        assertNotNull(repo.getCustomBitmap("tailed_beasts", SpriteAnimSlot.IDLE))
+
+        val missingAfter = repo.getMissingOfficialAssetsSummary().first { it.characterId == "tailed_beasts" }
+        assertEquals(1, missingAfter.importedCount)
+        assertFalse(missingAfter.expectedFilenames.contains("tailed_beasts_idle.png"))
+        repo.clearCustomSprites("tailed_beasts")
+    }
+
+    @Test
+    fun `multiplayer packet codec, input deduplication, 1v1 pvp and 2p vs boss sync cleanly`() {
+        val tracker = InputEdgeTracker()
+        val p1 = MpPacket.ClientInput(seq = 1, moveX = 0.5f, jumpSeq = 0, normalSeq = 1, specialSeq = 0, secondarySeq = 0, ultimateSeq = 0, dodgeSeq = 0, transformSeq = 0, blockHeld = false)
+        val first = tracker.consume(p1)
+        assertNotNull(first)
+        assertTrue(first!!.normalPressed)
+        assertNull(tracker.consume(p1))
+        val p2 = p1.copy(seq = 2, moveX = 1.0f)
+        val second = tracker.consume(p2)!!
+        assertFalse(second.normalPressed)
+        assertEquals(1.0f, second.moveX, 0.01f)
+
+        val lobby = LobbySyncState(MultiplayerMode.COOP_2P_BOSS, hostCharId = "naruto", clientCharId = "sasuke", hostReady = true, clientReady = true, matchStarted = true)
+        val hostCoord = MultiplayerBattleCoordinator(null, MultiplayerRole.HOST, lobby)
+        val clientCoord = MultiplayerBattleCoordinator(null, MultiplayerRole.CLIENT, lobby)
+
+        assertNotNull("2P vs Boss must spawn ally fighter", hostCoord.engine.ally)
+        assertTrue("Co-op boss should have boosted HP", hostCoord.engine.enemy.maxHp > 1500f)
+
+        hostCoord.onHostReceivedClientInput(MpPacket.ClientInput(10, moveX = -1f, jumpSeq = 0, normalSeq = 1, specialSeq = 0, secondarySeq = 0, ultimateSeq = 0, dodgeSeq = 0, transformSeq = 0, blockHeld = false))
+        hostCoord.stepFrame(0.016f, CombatInputState(moveX = 1f, specialPressed = true))
+        val snap = hostCoord.buildAuthoritativeSnapshot()
+        val encoded = MpPacketCodec.encode(snap)
+        val decoded = MpPacketCodec.decode(encoded) as MpPacket.BattleSnapshot
+
+        clientCoord.applySnapshotToClient(decoded)
+        assertEquals(hostCoord.engine.player.x, clientCoord.engine.player.x, 0.5f)
+        assertEquals(hostCoord.engine.ally!!.x, clientCoord.engine.ally!!.x, 0.5f)
+        assertEquals(hostCoord.engine.enemy.hp, clientCoord.engine.enemy.hp, 0.5f)
+        assertEquals(hostCoord.engine.projectiles.size, clientCoord.engine.projectiles.size)
+
+        hostCoord.dispose()
+        clientCoord.dispose()
+    }
+
+    @Test
+    fun `progress serialization round trip and legacy migration preserve all save data`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        val original = PlayerProgress(
+            profileCreated = true,
+            playerName = "ItachiFan",
+            playerAge = 18,
+            level = 4,
+            xp = 120,
+            gold = 450,
+            skillPoints = 2,
+            unlockedSkillIds = setOf("tai_1", "nin_1"),
+            unlockedCharacterIds = setOf("naruto", "sasuke"),
+            selectedCharacterId = "sasuke",
+            equippedWeaponId = "blood_katana",
+            ownedEquipmentIds = setOf("iron_kunai", "blood_katana", "genin_vest", "ash_seal"),
+            equipmentLevels = mapOf("iron_kunai" to 1, "blood_katana" to 3, "genin_vest" to 2, "ash_seal" to 1),
+            highestUnlockedStageIndex = 5,
+            defeatedStageIds = setOf("stage_1", "stage_2"),
+            stageBestStars = mapOf("stage_1" to 3, "stage_2" to 2),
+            stagePerfectStars = setOf("stage_1"),
+            totalWins = 5,
+            difficulty = GameDifficulty.KAGE
+        )
+        val json = repo.serialize(original)
+        val restored = repo.deserialize(json)
+        assertEquals(original, restored)
+
+        // Legacy v1 save (no profileCreated/playerName fields, level=3, totalWins=4) -> never wiped
+        val legacyJson = """{"level":3,"gold":900,"totalWins":4,"selectedCharacterId":"sasuke"}"""
+        val migrated = repo.deserialize(legacyJson)
+        assertTrue(migrated.profileCreated)
+        assertEquals(3, migrated.level)
+        assertEquals(900, migrated.gold)
+        assertTrue("sasuke" in migrated.unlockedCharacterIds)
+    }
+
+    @Test
+    fun `combat engine executes melee combo, special projectile, and victory pose with VFX`() {
+        val stage = StageCatalog.stages.first()
+        val hero = CharacterCatalog.getById("kaelen")
+        val progress = PlayerProgress(unlockedSkillIds = setOf("tai_1", "nin_1"))
+        val engine = CombatEngine(stage, hero, progress.computeStats(), GameDifficulty.CHUNIN)
+
+        engine.player.x = engine.enemy.x - 80f
+        val initialEnemyHp = engine.enemy.hp
+
+        engine.step(0.016f, CombatInputState(normalPressed = true))
+        assertEquals(FighterActionState.ATTACK_1, engine.player.actionState)
+        repeat(15) {
+            engine.step(0.02f, CombatInputState())
+        }
+        assertTrue("Enemy should take melee damage", engine.enemy.hp < initialEnemyHp)
+
+        engine.player.x = engine.enemy.x - 240f
+        val hpBeforeSpecial = engine.enemy.hp
+        engine.player.chakra = 80f
+        engine.step(0.016f, CombatInputState(specialPressed = true))
+        assertTrue("Special should spawn projectile", engine.projectiles.isNotEmpty())
+        repeat(25) {
+            engine.step(0.02f, CombatInputState())
+        }
+        assertTrue("Special projectile should damage enemy", engine.enemy.hp < hpBeforeSpecial)
+
+        engine.enemy.hp = 10f
+        engine.player.x = engine.enemy.x - 90f
+        engine.player.chakra = 100f
+        engine.step(0.016f, CombatInputState(ultimatePressed = true))
+        assertTrue("Ultimate should spawn lightning arcs", engine.lightningArcs.isNotEmpty())
+        assertTrue("Ultimate should spawn explosion rings", engine.explosionRings.isNotEmpty())
+        repeat(20) {
+            engine.step(0.02f, CombatInputState())
+        }
+        assertTrue(engine.battleFinished)
+        assertTrue(engine.playerWon)
+        assertEquals(FighterActionState.VICTORY, engine.player.actionState)
+        assertEquals(FighterActionState.KO, engine.enemy.actionState)
+    }
+
+    @Test
+    fun `boss enters phase 2 below 50 percent hp`() {
+        val bossStage = StageCatalog.stages.first { it.enemy.isBoss }
+        val hero = CharacterCatalog.getById("kaelen")
+        val engine = CombatEngine(bossStage, hero, PlayerProgress().computeStats(), GameDifficulty.CHUNIN)
+
+        assertEquals(1, engine.enemy.bossPhase)
+        engine.enemy.hp = engine.enemy.maxHp * 0.45f
+        engine.step(0.016f, CombatInputState())
+        assertEquals(2, engine.enemy.bossPhase)
+        assertTrue(engine.enemy.superArmor)
+    }
+
+    @Test
+    fun `skill tree prerequisites and equipment upgrades compute higher stats`() {
+        val base = PlayerProgress()
+        val baseStats = base.computeStats()
+
+        val upgraded = base.copy(
+            unlockedSkillIds = setOf("tai_1", "chk_1"),
+            equippedWeaponId = "blood_katana",
+            equipmentLevels = mapOf("blood_katana" to 3, "genin_vest" to 1, "ash_seal" to 1)
+        )
+        val upStats = upgraded.computeStats()
+        assertTrue(upStats.attack > baseStats.attack)
+        assertTrue(upStats.maxHp > baseStats.maxHp)
+        assertTrue(upStats.defense > baseStats.defense)
+        assertFalse(SkillTreeCatalog.getById("nin_3")!!.prerequisiteId == null)
+        assertTrue(EquipmentCatalog.getById("blood_katana").atkAt(3) > EquipmentCatalog.getById("blood_katana").atkAt(1))
+    }
+}

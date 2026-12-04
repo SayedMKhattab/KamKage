@@ -1,0 +1,6 @@
+{
+  "name": "KemKage",
+  "description": "Offline 2D side-scrolling dark anime ninja fighting RPG with virtual joystick combat, skill trees, equipment upgrades, and boss battles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
