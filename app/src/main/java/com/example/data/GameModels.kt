@@ -1062,8 +1062,8 @@ object StageCatalog {
             stageNumber = 8,
             id = "stage_8",
             title = "Crimson Mangekyo Shrine",
-            subtitle = "Stage 8 • AKATSUKI BOSS",
-            difficultyLabel = "Akatsuki Boss",
+            subtitle = "Stage 8 • Akatsuki Duel",
+            difficultyLabel = "S-Rank+",
             rankTier = RankTier.AKATSUKI,
             biome = ArenaBiome.CRIMSON_SHRINE,
             recommendedPower = 510,
@@ -1076,15 +1076,15 @@ object StageCatalog {
                 name = "Itachi Uchiha",
                 title = "Phantom of the Akatsuki",
                 rankTier = RankTier.AKATSUKI,
-                behaviorType = EnemyBehaviorType.BOSS_KAGE,
-                isBoss = true,
+                behaviorType = EnemyBehaviorType.AKATSUKI_CASTER,
+                isBoss = false,
                 maxHp = 1320,
                 attackPower = 46,
                 defense = 16,
                 moveSpeed = 265f,
                 bodyColor = Color(0xFF1E1420),
                 accentColor = Color(0xFFE63946),
-                description = "2-Phase Boss! Summons Crimson Susanoo seals and Mangekyo blasts."
+                description = "Mangekyo master unleashing Amaterasu flames and crow illusions."
             )
         ),
         StageConfig(
@@ -1092,8 +1092,8 @@ object StageCatalog {
             stageNumber = 9,
             id = "stage_9",
             title = "Rain Tower Six Paths",
-            subtitle = "Stage 9 • SIX PATHS BOSS",
-            difficultyLabel = "Kage Boss",
+            subtitle = "Stage 9 • Akatsuki Vanguard",
+            difficultyLabel = "Six Paths",
             rankTier = RankTier.TAILED_BEASTS,
             biome = ArenaBiome.ECLIPSE_SUMMIT,
             recommendedPower = 600,
@@ -1106,15 +1106,15 @@ object StageCatalog {
                 name = "Pain",
                 title = "Leader of Akatsuki",
                 rankTier = RankTier.TAILED_BEASTS,
-                behaviorType = EnemyBehaviorType.BOSS_KAGE,
-                isBoss = true,
+                behaviorType = EnemyBehaviorType.AKATSUKI_CASTER,
+                isBoss = false,
                 maxHp = 1650,
                 attackPower = 52,
                 defense = 18,
                 moveSpeed = 270f,
                 bodyColor = Color(0xFF2B1B30),
                 accentColor = Color(0xFFB5179E),
-                description = "2-Phase Boss! Unleashes Almighty Push and Rinnegan meteors."
+                description = "Wields Rinnegan gravity waves before the Stage 10 Final Boss."
             )
         ),
         StageConfig(

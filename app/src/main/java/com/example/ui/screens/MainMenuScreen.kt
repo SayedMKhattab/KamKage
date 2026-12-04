@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.CharacterCatalog
 import com.example.data.PlayerProgress
 import com.example.ui.GameScreen
@@ -140,15 +141,13 @@ fun MainMenuScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "KEMKAGE",
-                        style = TextStyle(
-                            color = Color.White,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 24.sp,
-                            letterSpacing = 3.sp,
-                            shadow = Shadow(Color(0xE6000000), Offset(2f, 3f), 8f)
-                        )
+                    Image(
+                        painter = painterResource(id = R.drawable.img_kemkage_logo),
+                        contentDescription = "KemKage Logo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .height(58.dp)
+                            .testTag("kemkage_logo_image")
                     )
                     if (progress.playerName.isNotBlank()) {
                         Surface(

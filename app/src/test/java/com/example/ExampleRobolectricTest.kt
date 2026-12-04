@@ -75,6 +75,12 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resIds = listOf(
             R.drawable.bg_konoha_village,
+            R.drawable.bg_stage_map,
+            R.drawable.img_kemkage_logo,
+            R.drawable.kemkage_launcher_logo,
+            R.drawable.stage_medallion_one,
+            R.drawable.frame_stage_medallion,
+            R.drawable.frame_boss_medallion,
             R.drawable.portrait_naruto,
             R.drawable.portrait_sasuke,
             R.drawable.portrait_sakura,
@@ -130,6 +136,8 @@ class ExampleRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("kemkage_logo_image").assertIsDisplayed()
+
         // Empty submission shows validation error
         composeRule.onNodeWithTag("create_character_button").performClick()
         composeRule.waitForIdle()
@@ -183,6 +191,9 @@ class ExampleRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        // New KemKage logo image is displayed
+        composeRule.onNodeWithTag("kemkage_logo_image").assertIsDisplayed()
+
         // Default character is free Child Naruto Uzumaki
         composeRule.onNodeWithTag("displayed_character_name").assertIsDisplayed()
         composeRule.onNodeWithText("CHILD NARUTO UZUMAKI").assertIsDisplayed()
@@ -229,6 +240,7 @@ class ExampleRobolectricTest {
         }
 
         assertEquals(10, StageCatalog.stages.size)
+        assertEquals(listOf(5, 10), StageCatalog.stages.filter { it.enemy.isBoss }.map { it.stageNumber })
         assertEquals(0, repo.progress.value.highestUnlockedStageIndex)
 
         // Stage 1 win unlocks Stage 2 and Kaelen
@@ -265,8 +277,8 @@ class ExampleRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("stage_button_stage_1").assertIsEnabled()
-        composeRule.onNodeWithTag("stage_button_stage_2").assertIsNotEnabled()
+        composeRule.onNodeWithTag("stage_button_stage_1").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("stage_button_stage_2").performScrollTo().assertIsNotEnabled()
     }
 
     @Test

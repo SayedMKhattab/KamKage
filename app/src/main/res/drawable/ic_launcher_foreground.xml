@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/kemkage_launcher_icon_1796408463346"
+        android:drawable="@drawable/kemkage_launcher_logo"
         android:gravity="center" />
 </layer-list>

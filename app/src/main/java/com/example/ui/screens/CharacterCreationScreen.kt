@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -28,11 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.components.ShinobiButton
 import com.example.ui.components.VillageBackdrop
 import com.example.ui.theme.KemColors
@@ -62,23 +68,33 @@ fun CharacterCreationScreen(
                 border = BorderStroke(1.5.dp, KemColors.GoldCoin.copy(alpha = 0.75f))
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_kemkage_logo),
+                        contentDescription = "KemKage Logo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .height(62.dp)
+                            .testTag("kemkage_logo_image")
+                    )
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = "HIDDEN LEAF SHINOBI REGISTRY",
                         color = KemColors.GoldCoin,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         letterSpacing = 2.sp
                     )
-                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = "CREATE YOUR NINJA",
                         color = KemColors.TextPrimary,
                         fontWeight = FontWeight.Black,
-                        fontSize = 24.sp,
-                        letterSpacing = 2.sp
+                        fontSize = 21.sp,
+                        letterSpacing = 1.8.sp
                     )
                     Text(
                         text = "Begin your journey in Konohagakure with Child Naruto Uzumaki",
@@ -86,7 +102,7 @@ fun CharacterCreationScreen(
                         fontSize = 11.sp
                     )
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -153,7 +169,7 @@ fun CharacterCreationScreen(
                         )
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     ShinobiButton(
                         text = "CREATE CHARACTER",
