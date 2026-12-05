@@ -85,15 +85,36 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      # 7. Run unit tests
-      - name: Run Robolectric unit and UI tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --refresh-dependencies
+      # 7. Cache and pre-fetch Robolectric Android SDK jar (avoids HttpURLConnection flakiness)
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}-sdk36
 
-      # 8. Build Debug APK
+      - name: Ensure Robolectric SDK 36 jar is available
+        shell: bash
+        run: |
+          set -e
+          JAR_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+          JAR_FILE="$JAR_DIR/android-all-instrumented-16-robolectric-13921718-i7.jar"
+          if [ ! -s "$JAR_FILE" ]; then
+            mkdir -p "$JAR_DIR"
+            curl -fL --retry 5 --retry-delay 5 --retry-all-errors \
+              -o "$JAR_FILE.tmp" \
+              "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar"
+            mv "$JAR_FILE.tmp" "$JAR_FILE"
+          fi
+
+      # 8. Run unit tests
+      - name: Run Robolectric unit and UI tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      # 9. Build Debug APK
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      # 9. Prepare APK output
+      # 10. Prepare APK output
       - name: Prepare APK output
         shell: bash
         run: |
@@ -106,7 +127,7 @@ jobs:
 
           echo "Debug APK created successfully."
 
-      # 10. Build Release APK if signing secrets exist
+      # 11. Build Release APK if signing secrets exist
       - name: Build Release APK
         shell: bash
         run: |
@@ -118,7 +139,7 @@ jobs:
 
             echo "Release signing secrets found."
 
-            KEYSTORE_PATH="$GITHUB_WORKSPACE/release-keystore.jks"
+            export KEYSTORE_PATH="$GITHUB_WORKSPACE/release-keystore.jks"
 
             printf '%s' "$KEYSTORE_BASE64" | \
               base64 --decode > "$KEYSTORE_PATH"
