@@ -2,13 +2,13 @@
 
 Offline 2D anime side-scrolling ninja fighting RPG built with Kotlin and Jetpack Compose.
 
-## Build APK Automatically on GitHub
+## Build APK Manually on GitHub
 
-This repository includes a ready-to-run GitHub Actions workflow at `.github/workflows/build-apk.yml`.
+This repository includes a GitHub Actions workflow at `.github/workflows/build-apk.yml` (manual trigger only — it will not run automatically on push).
 
-1. Push this project to your GitHub repository (`main` or `master`).
+1. Push this project to your GitHub repository.
 2. Open your repository on GitHub and click the **Actions** tab.
-3. Select **Build KemKage APK** (it starts automatically on push, or click **Run workflow**).
+3. Select **Build KemKage APK** and click **Run workflow**.
 4. After the job finishes, scroll down to **Artifacts** and download **KemKage-APK** (`KemKage-debug.apk`).
 
 ### Optional Signed Release APK
