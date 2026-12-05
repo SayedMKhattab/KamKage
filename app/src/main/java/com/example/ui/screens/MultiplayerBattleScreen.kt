@@ -21,6 +21,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,15 +36,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppLanguage
 import com.example.data.CustomSpriteRepository
 import com.example.engine.CombatInputState
 import com.example.multiplayer.ConnectionStatus
 import com.example.multiplayer.MultiplayerBattleCoordinator
 import com.example.multiplayer.MultiplayerMode
 import com.example.multiplayer.WifiDirectManager
+import com.example.ui.GameStrings
 import com.example.ui.arena.BattleArenaCanvas
 import com.example.ui.arena.CombatActionCluster
 import com.example.ui.arena.VirtualJoystick
@@ -55,6 +60,7 @@ fun MultiplayerBattleScreen(
     coordinator: MultiplayerBattleCoordinator,
     wifiDirectManager: WifiDirectManager,
     customSpriteRepository: CustomSpriteRepository,
+    language: AppLanguage = AppLanguage.EN,
     onExitToLobby: () -> Unit,
     onExitToMenu: () -> Unit
 ) {
@@ -123,155 +129,160 @@ fun MultiplayerBattleScreen(
     val localFighter = coordinator.localFighter
     val abilities = coordinator.localCharacter.abilities
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        BattleArenaCanvas(
-            engine = engine,
-            biome = coordinator.stage.biome,
-            frameTick = frameTick,
-            customSpriteRepository = customSpriteRepository
-        )
+    val strings = GameStrings.forLanguage(language)
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            // Multiplayer HUD
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                @Suppress("UNUSED_VARIABLE")
-                val tick = frameTick
-                FighterMiniHud(
-                    label = "P1 • ${engine.player.name}",
-                    hp = engine.player.hp,
-                    maxHp = engine.player.maxHp,
-                    ck = engine.player.chakra,
-                    maxCk = engine.player.maxChakra,
-                    hpColor = KemColors.CrimsonRed,
-                    modifier = Modifier.weight(1f)
-                )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            BattleArenaCanvas(
+                engine = engine,
+                biome = coordinator.stage.biome,
+                frameTick = frameTick,
+                customSpriteRepository = customSpriteRepository
+            )
 
-                val ally = engine.ally
-                if (coordinator.lobbyState.mode == MultiplayerMode.COOP_2P_BOSS && ally != null) {
-                    FighterMiniHud(
-                        label = "P2 • ${ally.name}",
-                        hp = ally.hp,
-                        maxHp = ally.maxHp,
-                        ck = ally.chakra,
-                        maxCk = ally.maxChakra,
-                        hpColor = KemColors.ChakraCyan,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FighterMiniHud(
-                        label = "BOSS • ${engine.enemy.name}",
-                        hp = engine.enemy.hp,
-                        maxHp = engine.enemy.maxHp,
-                        ck = engine.enemy.chakra,
-                        maxCk = engine.enemy.maxChakra,
-                        hpColor = KemColors.BloodRed,
-                        modifier = Modifier.weight(1.1f)
-                    )
-                } else {
-                    FighterMiniHud(
-                        label = "P2 • ${engine.enemy.name}",
-                        hp = engine.enemy.hp,
-                        maxHp = engine.enemy.maxHp,
-                        ck = engine.enemy.chakra,
-                        maxCk = engine.enemy.maxChakra,
-                        hpColor = KemColors.ChakraPurple,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            if (outcomeTitle == null && status != ConnectionStatus.DISCONNECTED) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    VirtualJoystick(onMoveX = { moveX = it })
-
-                    CombatActionCluster(
-                        canSpecial = localFighter.chakra >= abilities.specialChakraCost && localFighter.specialCooldown <= 0f,
-                        canSecondary = localFighter.chakra >= abilities.techniqueChakraCost && localFighter.secondaryCooldown <= 0f,
-                        canUltimate = localFighter.chakra >= abilities.ultimateChakraCost && localFighter.ultimateCooldown <= 0f,
-                        canTransform = true,
-                        isTransformed = localFighter.isTransformed,
-                        specialLabel = abilities.specialShort,
-                        techniqueLabel = abilities.techniqueShort,
-                        specialCooldownSec = localFighter.specialCooldown,
-                        secondaryCooldownSec = localFighter.secondaryCooldown,
-                        ultimateCooldownSec = localFighter.ultimateCooldown,
-                        onAttack = { normalLatch = true },
-                        onSpecial = { specialLatch = true },
-                        onSecondary = { secondaryLatch = true },
-                        onUltimate = { ultimateLatch = true },
-                        onJump = { jumpLatch = true },
-                        onDodge = { dodgeLatch = true },
-                        onBlockChanged = { blockHeld = it },
-                        onTransform = { transformLatch = true }
-                    )
-                }
-            }
-        }
-
-        // Outcome overlay or Disconnect overlay
-        if (outcomeTitle != null || status == ConnectionStatus.DISCONNECTED || status == ConnectionStatus.ERROR) {
-            val disconnected = outcomeTitle == null
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f)),
-                contentAlignment = Alignment.Center
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = KemColors.CardSurface,
-                    border = BorderStroke(1.5.dp, if (disconnected) KemColors.CrimsonRed else KemColors.GoldCoin)
+                // Multiplayer HUD
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Column(
-                        modifier = Modifier.width(340.dp).padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    @Suppress("UNUSED_VARIABLE")
+                    val tick = frameTick
+                    FighterMiniHud(
+                        label = "P1 • ${GameStrings.heroName(engine.player.characterId, engine.player.name, language)}",
+                        hp = engine.player.hp,
+                        maxHp = engine.player.maxHp,
+                        ck = engine.player.chakra,
+                        maxCk = engine.player.maxChakra,
+                        hpColor = KemColors.CrimsonRed,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    val ally = engine.ally
+                    if (coordinator.lobbyState.mode == MultiplayerMode.COOP_2P_BOSS && ally != null) {
+                        FighterMiniHud(
+                            label = "P2 • ${GameStrings.heroName(ally.characterId, ally.name, language)}",
+                            hp = ally.hp,
+                            maxHp = ally.maxHp,
+                            ck = ally.chakra,
+                            maxCk = ally.maxChakra,
+                            hpColor = KemColors.ChakraCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FighterMiniHud(
+                            label = "${strings.bossPrefix} • ${GameStrings.heroName(engine.enemy.characterId, engine.enemy.name, language)}",
+                            hp = engine.enemy.hp,
+                            maxHp = engine.enemy.maxHp,
+                            ck = engine.enemy.chakra,
+                            maxCk = engine.enemy.maxChakra,
+                            hpColor = KemColors.BloodRed,
+                            modifier = Modifier.weight(1.1f)
+                        )
+                    } else {
+                        FighterMiniHud(
+                            label = "P2 • ${GameStrings.heroName(engine.enemy.characterId, engine.enemy.name, language)}",
+                            hp = engine.enemy.hp,
+                            maxHp = engine.enemy.maxHp,
+                            ck = engine.enemy.chakra,
+                            maxCk = engine.enemy.maxChakra,
+                            hpColor = KemColors.ChakraPurple,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (outcomeTitle == null && status != ConnectionStatus.DISCONNECTED) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        Text(
-                            text = outcomeTitle ?: "CONNECTION LOST",
-                            color = if (disconnected) KemColors.BloodRed else KemColors.GoldCoin,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 22.sp
+                        VirtualJoystick(onMoveX = { moveX = it })
+
+                        CombatActionCluster(
+                            canSpecial = localFighter.chakra >= abilities.specialChakraCost && localFighter.specialCooldown <= 0f,
+                            canSecondary = localFighter.chakra >= abilities.techniqueChakraCost && localFighter.secondaryCooldown <= 0f,
+                            canUltimate = localFighter.chakra >= abilities.ultimateChakraCost && localFighter.ultimateCooldown <= 0f,
+                            canTransform = true,
+                            isTransformed = localFighter.isTransformed,
+                            specialLabel = GameStrings.specialShort(coordinator.localCharacter, language),
+                            techniqueLabel = GameStrings.techniqueShort(coordinator.localCharacter, language),
+                            specialCooldownSec = localFighter.specialCooldown,
+                            secondaryCooldownSec = localFighter.secondaryCooldown,
+                            ultimateCooldownSec = localFighter.ultimateCooldown,
+                            language = language,
+                            onAttack = { normalLatch = true },
+                            onSpecial = { specialLatch = true },
+                            onSecondary = { secondaryLatch = true },
+                            onUltimate = { ultimateLatch = true },
+                            onJump = { jumpLatch = true },
+                            onDodge = { dodgeLatch = true },
+                            onBlockChanged = { blockHeld = it },
+                            onTransform = { transformLatch = true }
                         )
-                        Text(
-                            text = if (disconnected) statusDetail else outcomeSubtitle,
-                            color = KemColors.TextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        ShinobiButton(
-                            text = "Return to Local Lobby",
-                            onClick = {
-                                wifiDirectManager.leaveRoom()
-                                onExitToLobby()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        ShinobiButton(
-                            text = "Main Menu",
-                            onClick = {
-                                wifiDirectManager.leaveRoom()
-                                onExitToMenu()
-                            },
-                            primaryColor = Color(0xFF4A3B5C),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    }
+                }
+            }
+
+            // Outcome overlay or Disconnect overlay
+            if (outcomeTitle != null || status == ConnectionStatus.DISCONNECTED || status == ConnectionStatus.ERROR) {
+                val disconnected = outcomeTitle == null
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = KemColors.CardSurface,
+                        border = BorderStroke(1.5.dp, if (disconnected) KemColors.CrimsonRed else KemColors.GoldCoin)
+                    ) {
+                        Column(
+                            modifier = Modifier.width(340.dp).padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = outcomeTitle ?: strings.connectionLostTitle,
+                                color = if (disconnected) KemColors.BloodRed else KemColors.GoldCoin,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 22.sp
+                            )
+                            Text(
+                                text = if (disconnected) statusDetail else outcomeSubtitle,
+                                color = KemColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            ShinobiButton(
+                                text = strings.returnLobbyBtn,
+                                onClick = {
+                                    wifiDirectManager.leaveRoom()
+                                    onExitToLobby()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            ShinobiButton(
+                                text = strings.mainMenuBtn,
+                                onClick = {
+                                    wifiDirectManager.leaveRoom()
+                                    onExitToMenu()
+                                },
+                                primaryColor = Color(0xFF4A3B5C),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }

@@ -17,6 +17,11 @@ enum class GameDifficulty(val label: String, val enemyMultiplier: Float, val rew
     KAGE("Kage (Hardcore)", 1.32f, 1.35f)
 }
 
+enum class AppLanguage(val code: String, val displayName: String, val shortBadge: String) {
+    EN("en", "English", "EN"),
+    AR("ar", "العربية", "عربي")
+}
+
 enum class EnemyBehaviorType {
     ANBU_RUSHER,
     ELITE_BLADE,
@@ -1190,7 +1195,8 @@ data class PlayerProgress(
     val totalWins: Int = 0,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val difficulty: GameDifficulty = GameDifficulty.CHUNIN
+    val difficulty: GameDifficulty = GameDifficulty.CHUNIN,
+    val language: AppLanguage = AppLanguage.EN
 ) {
     fun xpToNextLevel(): Int = 100 + (level - 1) * 75
 

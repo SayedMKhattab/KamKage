@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,11 +29,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppLanguage
 import com.example.data.GameDifficulty
 import com.example.data.PlayerProgress
+import com.example.ui.GameStrings
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.ShinobiButton
 import com.example.ui.components.VillageBackdrop
@@ -42,178 +50,204 @@ fun SettingsScreen(
     onUpdateSound: (Boolean) -> Unit,
     onUpdateHaptics: (Boolean) -> Unit,
     onUpdateDifficulty: (GameDifficulty) -> Unit,
+    onUpdateLanguage: (AppLanguage) -> Unit = {},
     onResetSave: () -> Unit,
     onBack: () -> Unit
 ) {
     var confirmReset by remember { mutableStateOf(false) }
+    val lang = progress.language
+    val strings = GameStrings.forLanguage(lang)
 
-    VillageBackdrop(scrimAlpha = 0.62f) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            ScreenTopBar(title = "Settings & Save Data", progress = progress, onBack = onBack)
-
-            Row(
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        VillageBackdrop(scrimAlpha = 0.62f) {
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                Surface(
+                ScreenTopBar(title = strings.settingsScreenTitle, progress = progress, onBack = onBack)
+
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = KemColors.CardSurface,
-                    border = BorderStroke(1.dp, KemColors.CardBorder)
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "GAMEPLAY & FEEDBACK",
-                            color = KemColors.NeonViolet,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Combat Sound FX", color = KemColors.TextPrimary, fontWeight = FontWeight.Bold)
-                                Text("Synthesized offline audio effects", color = KemColors.TextSecondary, fontSize = 11.sp)
-                            }
-                            Switch(
-                                checked = progress.soundEnabled,
-                                onCheckedChange = onUpdateSound,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = KemColors.CrimsonRed)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Haptic Impact Vibration", color = KemColors.TextPrimary, fontWeight = FontWeight.Bold)
-                                Text("Tactile feedback on heavy strikes & ultimates", color = KemColors.TextSecondary, fontSize = 11.sp)
-                            }
-                            Switch(
-                                checked = progress.hapticsEnabled,
-                                onCheckedChange = onUpdateHaptics,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = KemColors.ChakraPurple)
-                            )
-                        }
-
-                        Text(
-                            text = "DIFFICULTY TIER",
-                            color = KemColors.GoldCoin,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GameDifficulty.entries.forEach { diff ->
-                                ShinobiButton(
-                                    text = diff.name,
-                                    onClick = { onUpdateDifficulty(diff) },
-                                    primaryColor = if (progress.difficulty == diff) KemColors.CrimsonRed else Color(0xFF2D253B),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .fillMaxHeight(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = KemColors.CardSurface,
-                    border = BorderStroke(1.dp, KemColors.CardBorder)
-                ) {
-                    Column(
+                    Surface(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = KemColors.CardSurface,
+                        border = BorderStroke(1.dp, KemColors.CardBorder)
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text(
-                                text = "OFFLINE SAVE PROFILE",
-                                color = KemColors.ChakraCyan,
+                                text = strings.gameplayFeedbackHeader,
+                                color = KemColors.NeonViolet,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp
                             )
-                            Spacer(Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(strings.combatSoundTitle, color = KemColors.TextPrimary, fontWeight = FontWeight.Bold)
+                                    Text(strings.combatSoundSub, color = KemColors.TextSecondary, fontSize = 11.sp)
+                                }
+                                Switch(
+                                    checked = progress.soundEnabled,
+                                    onCheckedChange = onUpdateSound,
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = KemColors.CrimsonRed)
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(strings.hapticTitle, color = KemColors.TextPrimary, fontWeight = FontWeight.Bold)
+                                    Text(strings.hapticSub, color = KemColors.TextSecondary, fontSize = 11.sp)
+                                }
+                                Switch(
+                                    checked = progress.hapticsEnabled,
+                                    onCheckedChange = onUpdateHaptics,
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = KemColors.ChakraPurple)
+                                )
+                            }
+
                             Text(
-                                text = "KemKage runs 100% offline with zero network calls. Level, XP, gold, skill nodes, equipment levels, and unlocked stages are automatically saved to local DataStore.",
-                                color = KemColors.TextSecondary,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
+                                text = strings.languageHeader,
+                                color = KemColors.ChakraCyan,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
                             )
-                            Spacer(Modifier.height(10.dp))
-                            if (progress.playerName.isNotBlank()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppLanguage.entries.forEach { opt ->
+                                    ShinobiButton(
+                                        text = opt.displayName,
+                                        onClick = { onUpdateLanguage(opt) },
+                                        primaryColor = if (progress.language == opt) KemColors.ChakraCyan else Color(0xFF2D253B),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("lang_${opt.code}_button")
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = strings.difficultyHeader,
+                                color = KemColors.GoldCoin,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GameDifficulty.entries.forEach { diff ->
+                                    ShinobiButton(
+                                        text = GameStrings.difficultyName(diff, lang),
+                                        onClick = { onUpdateDifficulty(diff) },
+                                        primaryColor = if (progress.difficulty == diff) KemColors.CrimsonRed else Color(0xFF2D253B),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .fillMaxHeight(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = KemColors.CardSurface,
+                        border = BorderStroke(1.dp, KemColors.CardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
                                 Text(
-                                    text = "Shinobi Profile: ${progress.playerName} • Age ${progress.playerAge}",
-                                    color = KemColors.GoldCoin,
+                                    text = strings.offlineProfileHeader,
+                                    color = KemColors.ChakraCyan,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = strings.offlineProfileDesc,
+                                    color = KemColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                if (progress.playerName.isNotBlank()) {
+                                    Text(
+                                        text = strings.shinobiProfileFmt(progress.playerName, progress.playerAge),
+                                        color = KemColors.GoldCoin,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Text(
+                                    text = strings.unlockedSkillsFmt(progress.unlockedSkillIds.size, 9),
+                                    color = KemColors.TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = strings.stagesClearedFmt(progress.defeatedStageIds.size, 10),
+                                    color = KemColors.TextPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
                             }
-                            Text(
-                                text = "Unlocked Skills: ${progress.unlockedSkillIds.size} / 9",
-                                color = KemColors.TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = "Stages Cleared: ${progress.defeatedStageIds.size} / 10",
-                                color = KemColors.TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
 
-                        Column {
-                            if (!confirmReset) {
-                                ShinobiButton(
-                                    text = "Reset Save Progress",
-                                    onClick = { confirmReset = true },
-                                    primaryColor = Color(0xFF5A182B),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                Text(
-                                    text = "Confirm full local reset?",
-                                    color = KemColors.BloodRed,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column {
+                                if (!confirmReset) {
                                     ShinobiButton(
-                                        text = "Yes, Reset",
-                                        onClick = {
-                                            confirmReset = false
-                                            onResetSave()
-                                        },
-                                        primaryColor = KemColors.BloodRed,
-                                        modifier = Modifier.weight(1f)
+                                        text = strings.resetSaveBtn,
+                                        onClick = { confirmReset = true },
+                                        primaryColor = Color(0xFF5A182B),
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                    ShinobiButton(
-                                        text = "Cancel",
-                                        onClick = { confirmReset = false },
-                                        primaryColor = Color(0xFF3E354E),
-                                        modifier = Modifier.weight(1f)
+                                } else {
+                                    Text(
+                                        text = strings.confirmResetText,
+                                        color = KemColors.BloodRed,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
                                     )
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ShinobiButton(
+                                            text = strings.yesResetBtn,
+                                            onClick = {
+                                                confirmReset = false
+                                                onResetSave()
+                                            },
+                                            primaryColor = KemColors.BloodRed,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        ShinobiButton(
+                                            text = strings.cancelBtn,
+                                            onClick = { confirmReset = false },
+                                            primaryColor = Color(0xFF3E354E),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }

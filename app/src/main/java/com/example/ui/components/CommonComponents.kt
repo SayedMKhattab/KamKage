@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.PlayerProgress
+import com.example.ui.GameStrings
 import com.example.ui.theme.KemColors
 
 @Composable
@@ -66,6 +67,7 @@ fun ScreenTopBar(
     progress: PlayerProgress,
     onBack: () -> Unit
 ) {
+    val strings = GameStrings.forLanguage(progress.language)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -87,7 +89,7 @@ fun ScreenTopBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = strings.backContentDesc,
                     tint = KemColors.TextPrimary
                 )
             }
@@ -105,9 +107,9 @@ fun ScreenTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            StatPill(label = "LV ${progress.level}", accent = KemColors.ChakraPurple)
-            StatPill(label = "${progress.gold} GOLD", accent = KemColors.GoldCoin, showStar = true)
-            StatPill(label = "${progress.skillPoints} SP", accent = KemColors.CrimsonRed, showBolt = true)
+            StatPill(label = "${strings.levelShort} ${progress.level}", accent = KemColors.ChakraPurple)
+            StatPill(label = "${progress.gold} ${strings.goldLabel}", accent = KemColors.GoldCoin, showStar = true)
+            StatPill(label = "${progress.skillPoints} ${strings.spLabel}", accent = KemColors.CrimsonRed, showBolt = true)
         }
     }
 }

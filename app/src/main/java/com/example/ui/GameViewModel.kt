@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.example.audio.SoundManager
+import com.example.data.AppLanguage
 import com.example.data.BattleRewardSummary
 import com.example.data.CharacterCatalog
 import com.example.data.CustomSpriteRepository
@@ -138,8 +139,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateSettings(sound: Boolean? = null, haptics: Boolean? = null, difficulty: GameDifficulty? = null) {
-        repository.updateSettings(sound, haptics, difficulty)
+    fun updateSettings(
+        sound: Boolean? = null,
+        haptics: Boolean? = null,
+        difficulty: GameDifficulty? = null,
+        language: AppLanguage? = null
+    ) {
+        repository.updateSettings(sound, haptics, difficulty, language)
         sound?.let { soundManager.soundEnabled = it }
         haptics?.let { soundManager.hapticsEnabled = it }
         soundManager.playUiClick()

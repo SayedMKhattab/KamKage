@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,18 +62,23 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AppLanguage
 import com.example.data.PlayerProgress
 import com.example.data.StageCatalog
 import com.example.data.StageConfig
+import com.example.ui.AppStrings
+import com.example.ui.GameStrings
 import com.example.ui.arena.portraitResIdFor
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.ShinobiButton
@@ -128,6 +134,10 @@ fun StageSelectionScreen(
         label = "boss_aura_pulse"
     )
 
+    val lang = progress.language
+    val strings = GameStrings.forLanguage(lang)
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(modifier = Modifier.fillMaxSize()) {
         // User's dedicated Stage Progression Map background artwork
         Image(
@@ -157,7 +167,7 @@ fun StageSelectionScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            ScreenTopBar(title = "Shinobi Battle Map", progress = progress, onBack = onBack)
+            ScreenTopBar(title = strings.stageMapTitle, progress = progress, onBack = onBack)
 
             // Mission summary & drag hint bar
             Row(
@@ -179,7 +189,7 @@ fun StageSelectionScreen(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "DRAG SCREEN TO EXPLORE CHAIN (1 → 10) • BOSS EVERY 5 STAGES",
+                        text = strings.stageDragHint,
                         color = KemColors.ChakraCyan,
                         fontWeight = FontWeight.Black,
                         fontSize = 11.sp
@@ -190,7 +200,7 @@ fun StageSelectionScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "CLEARED ${progress.defeatedStageIds.size}/10",
+                        text = strings.clearedFmt(progress.defeatedStageIds.size, 10),
                         color = KemColors.EmeraldWin,
                         fontWeight = FontWeight.Black,
                         fontSize = 11.sp
@@ -202,7 +212,7 @@ fun StageSelectionScreen(
                         fontSize = 12.sp
                     )
                     Text(
-                        text = "PWR $playerPower • ${progress.difficulty.label}",
+                        text = "${strings.pwrLabel} $playerPower • ${GameStrings.difficultyFullLabel(progress.difficulty, lang)}",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
@@ -299,6 +309,8 @@ fun StageSelectionScreen(
 
                         StageChainMedallionNode(
                             stage = stage,
+                            language = lang,
+                            strings = strings,
                             isBossStage = isBossStage,
                             unlocked = unlocked,
                             defeated = defeated,
@@ -317,12 +329,15 @@ fun StageSelectionScreen(
             }
         }
     }
+    }
 }
 }
 
 @Composable
 private fun StageChainMedallionNode(
     stage: StageConfig,
+    language: AppLanguage,
+    strings: AppStrings,
     isBossStage: Boolean,
     unlocked: Boolean,
     defeated: Boolean,
@@ -427,11 +442,11 @@ private fun StageChainMedallionNode(
                             modifier = Modifier.size(11.dp)
                         )
                         Text(
-                            text = if (stage.stageNumber == 10) "FINAL BOSS" else "BOSS STAGE",
+                            text = if (stage.stageNumber == 10) strings.finalBossBadge else strings.bossStageBadge,
                             color = Color(0xFFFFF59D),
                             fontWeight = FontWeight.Black,
                             fontSize = 9.sp,
-                            letterSpacing = 0.8.sp
+                            letterSpacing = if (language == AppLanguage.EN) 0.8.sp else 0.sp
                         )
                     }
                 }
@@ -504,7 +519,7 @@ private fun StageChainMedallionNode(
                 }
 
                 Text(
-                    text = stage.title,
+                    text = GameStrings.stageTitle(stage, language),
                     color = if (unlocked) Color.White else KemColors.TextSecondary,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 11.sp,
@@ -517,9 +532,10 @@ private fun StageChainMedallionNode(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier.padding(vertical = 2.dp)
                 ) {
+                    val enemyDisplayName = GameStrings.enemyName(stage.enemy, language)
                     Image(
                         painter = painterResource(id = portraitResIdFor(stage.enemy.id)),
-                        contentDescription = stage.enemy.name,
+                        contentDescription = enemyDisplayName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(20.dp)
@@ -532,7 +548,7 @@ private fun StageChainMedallionNode(
                             .alpha(if (unlocked) 1f else 0.45f)
                     )
                     Text(
-                        text = "${stage.enemy.name} • ${stage.difficultyLabel}",
+                        text = "$enemyDisplayName • ${GameStrings.stageDifficulty(stage, language)}",
                         color = if (isBossStage) Color(0xFFFF8A80) else KemColors.ChakraCyan,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
@@ -542,7 +558,11 @@ private fun StageChainMedallionNode(
                 }
 
                 Text(
-                    text = stage.rewardPreview,
+                    text = strings.unlockRewardFmt(
+                        stage.rewardGold,
+                        stage.rewardXp,
+                        GameStrings.stageUnlockShort(stage, language)
+                    ),
                     color = KemColors.GoldCoin,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 9.sp,
@@ -553,11 +573,11 @@ private fun StageChainMedallionNode(
                 Spacer(Modifier.height(4.dp))
 
                 val btnText = when {
-                    !unlocked -> "Locked (Clear ${stage.stageNumber - 1})"
-                    defeated && isBossStage -> "Replay Boss"
-                    defeated -> "Replay Stage ${stage.stageNumber}"
-                    isBossStage -> "Fight Boss ${stage.stageNumber}"
-                    else -> "Fight Stage ${stage.stageNumber}"
+                    !unlocked -> strings.lockedStageFmt(stage.stageNumber - 1)
+                    defeated && isBossStage -> strings.replayBossFmt
+                    defeated -> strings.replayStageFmt(stage.stageNumber)
+                    isBossStage -> strings.fightBossFmt(stage.stageNumber)
+                    else -> strings.fightStageFmt(stage.stageNumber)
                 }
 
                 ShinobiButton(

@@ -27,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,15 +40,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppLanguage
 import com.example.data.ComputedPlayerStats
 import com.example.data.CustomSpriteRepository
 import com.example.data.StageConfig
 import com.example.engine.CombatEngine
 import com.example.engine.CombatInputState
+import com.example.ui.GameStrings
 import com.example.ui.arena.BattleArenaCanvas
 import com.example.ui.arena.CombatActionCluster
 import com.example.ui.arena.VirtualJoystick
@@ -60,6 +65,7 @@ fun BattleArenaScreen(
     stats: ComputedPlayerStats,
     engine: CombatEngine,
     customSpriteRepository: CustomSpriteRepository,
+    language: AppLanguage = AppLanguage.EN,
     onBattleComplete: (victory: Boolean, maxCombo: Int, remainingHp: Float, maxHp: Float) -> Unit,
     onRetreat: () -> Unit
 ) {
@@ -118,119 +124,126 @@ fun BattleArenaScreen(
 
     val abilities = engine.playerCharacter.abilities
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        BattleArenaCanvas(
-            engine = engine,
-            biome = stage.biome,
-            frameTick = frameTick,
-            customSpriteRepository = customSpriteRepository
-        )
+    val strings = GameStrings.forLanguage(language)
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            BattleHud(
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            BattleArenaCanvas(
                 engine = engine,
-                stage = stage,
+                biome = stage.biome,
                 frameTick = frameTick,
-                onPause = { isPaused = true }
+                customSpriteRepository = customSpriteRepository
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                VirtualJoystick(onMoveX = { moveX = it })
-
-                @Suppress("UNUSED_VARIABLE")
-                val tick = frameTick
-                CombatActionCluster(
-                    canSpecial = engine.player.chakra >= engine.specialChakraCost && engine.player.specialCooldown <= 0f,
-                    canSecondary = engine.player.chakra >= engine.secondaryChakraCost && engine.player.secondaryCooldown <= 0f,
-                    canUltimate = engine.player.chakra >= engine.ultimateChakraCost && engine.player.ultimateCooldown <= 0f,
-                    canTransform = stats.hasTransformation || engine.playerCharacter.id != "kaelen",
-                    isTransformed = engine.player.isTransformed,
-                    specialLabel = abilities.specialShort,
-                    techniqueLabel = abilities.techniqueShort,
-                    specialCooldownSec = engine.player.specialCooldown,
-                    secondaryCooldownSec = engine.player.secondaryCooldown,
-                    ultimateCooldownSec = engine.player.ultimateCooldown,
-                    onAttack = { normalLatch = true },
-                    onSpecial = { specialLatch = true },
-                    onSecondary = { secondaryLatch = true },
-                    onUltimate = { ultimateLatch = true },
-                    onJump = { jumpLatch = true },
-                    onDodge = { dodgeLatch = true },
-                    onBlockChanged = { blockHeld = it },
-                    onTransform = { transformLatch = true }
-                )
-            }
-        }
-
-        if (engine.battleFinished) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f)),
-                contentAlignment = Alignment.Center
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                Text(
-                    text = if (engine.playerWon) "SHINOBI VICTORY!" else "DEFEATED...",
-                    color = if (engine.playerWon) KemColors.GoldCoin else KemColors.BloodRed,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 38.sp,
-                    letterSpacing = 3.sp
+                BattleHud(
+                    engine = engine,
+                    stage = stage,
+                    language = language,
+                    frameTick = frameTick,
+                    onPause = { isPaused = true }
                 )
-            }
-        }
 
-        if (isPaused) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = KemColors.CardSurface,
-                    border = BorderStroke(1.5.dp, KemColors.CrimsonRed)
+                // Movement Joystick ALWAYS LEFT, Combat Action Cluster ALWAYS RIGHT
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .width(300.dp)
-                            .padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    VirtualJoystick(onMoveX = { moveX = it })
+
+                    @Suppress("UNUSED_VARIABLE")
+                    val tick = frameTick
+                    CombatActionCluster(
+                        canSpecial = engine.player.chakra >= engine.specialChakraCost && engine.player.specialCooldown <= 0f,
+                        canSecondary = engine.player.chakra >= engine.secondaryChakraCost && engine.player.secondaryCooldown <= 0f,
+                        canUltimate = engine.player.chakra >= engine.ultimateChakraCost && engine.player.ultimateCooldown <= 0f,
+                        canTransform = stats.hasTransformation || engine.playerCharacter.id != "kaelen",
+                        isTransformed = engine.player.isTransformed,
+                        specialLabel = GameStrings.specialShort(engine.playerCharacter, language),
+                        techniqueLabel = GameStrings.techniqueShort(engine.playerCharacter, language),
+                        specialCooldownSec = engine.player.specialCooldown,
+                        secondaryCooldownSec = engine.player.secondaryCooldown,
+                        ultimateCooldownSec = engine.player.ultimateCooldown,
+                        language = language,
+                        onAttack = { normalLatch = true },
+                        onSpecial = { specialLatch = true },
+                        onSecondary = { secondaryLatch = true },
+                        onUltimate = { ultimateLatch = true },
+                        onJump = { jumpLatch = true },
+                        onDodge = { dodgeLatch = true },
+                        onBlockChanged = { blockHeld = it },
+                        onTransform = { transformLatch = true }
+                    )
+                }
+            }
+
+            if (engine.battleFinished) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (engine.playerWon) strings.victoryBanner else strings.defeatBanner,
+                        color = if (engine.playerWon) KemColors.GoldCoin else KemColors.BloodRed,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 38.sp,
+                        letterSpacing = if (language == AppLanguage.EN) 3.sp else 0.sp
+                    )
+                }
+            }
+
+            if (isPaused) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = KemColors.CardSurface,
+                        border = BorderStroke(1.5.dp, KemColors.CrimsonRed)
                     ) {
-                        Text(
-                            text = "BATTLE PAUSED",
-                            color = KemColors.TextPrimary,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 20.sp
-                        )
-                        Text(
-                            text = "${stage.title} • ${stage.enemy.name}",
-                            color = KemColors.TextSecondary,
-                            fontSize = 12.sp
-                        )
-                        ShinobiButton(
-                            text = "Resume Fight",
-                            onClick = { isPaused = false },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        ShinobiButton(
-                            text = "Retreat to Stages",
-                            onClick = onRetreat,
-                            primaryColor = Color(0xFF4A3B5C),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Column(
+                            modifier = Modifier
+                                .width(300.dp)
+                                .padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = strings.battlePausedTitle,
+                                color = KemColors.TextPrimary,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 20.sp
+                            )
+                            Text(
+                                text = "${GameStrings.stageTitle(stage, language)} • ${GameStrings.enemyName(stage.enemy, language)}",
+                                color = KemColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                            ShinobiButton(
+                                text = strings.resumeFightBtn,
+                                onClick = { isPaused = false },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            ShinobiButton(
+                                text = strings.retreatStagesBtn,
+                                onClick = onRetreat,
+                                primaryColor = Color(0xFF4A3B5C),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -242,11 +255,13 @@ fun BattleArenaScreen(
 private fun BattleHud(
     engine: CombatEngine,
     stage: StageConfig,
+    language: AppLanguage,
     frameTick: Long,
     onPause: () -> Unit
 ) {
     @Suppress("UNUSED_VARIABLE")
     val tick = frameTick
+    val strings = GameStrings.forLanguage(language)
 
     val pHpFrac = (engine.player.hp / engine.player.maxHp).coerceIn(0f, 1f)
     val pCkFrac = (engine.player.chakra / engine.player.maxChakra).coerceIn(0f, 1f)
@@ -267,8 +282,9 @@ private fun BattleHud(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val pName = GameStrings.heroName(engine.playerCharacter, language)
                     Text(
-                        text = engine.player.name.uppercase(),
+                        text = if (language == AppLanguage.EN) pName.uppercase() else pName,
                         color = KemColors.TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp
@@ -307,7 +323,7 @@ private fun BattleHud(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "CK ${engine.player.chakra.toInt()}",
+                        text = "${strings.ckShort} ${engine.player.chakra.toInt()}",
                         color = KemColors.NeonViolet,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp
@@ -316,7 +332,7 @@ private fun BattleHud(
                 if (engine.currentCombo >= 2) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${engine.currentCombo} HIT COMBO!",
+                        text = strings.comboFmt(engine.currentCombo),
                         color = KemColors.GoldCoin,
                         fontWeight = FontWeight.Black,
                         fontSize = 14.sp
@@ -337,10 +353,10 @@ private fun BattleHud(
                         .background(Color(0xBB161124))
                         .border(1.dp, KemColors.CardBorder, RoundedCornerShape(10.dp))
                 ) {
-                    Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = Color.White)
+                    Icon(Icons.Rounded.Pause, contentDescription = strings.battlePausedTitle, tint = Color.White)
                 }
                 Text(
-                    text = "VS",
+                    text = strings.vsLabel,
                     color = KemColors.CrimsonRed,
                     fontWeight = FontWeight.Black,
                     fontSize = 11.sp
@@ -358,8 +374,9 @@ private fun BattleHud(
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
                     )
+                    val eName = GameStrings.enemyName(stage.enemy, language)
                     Text(
-                        text = if (stage.enemy.isBoss) "BOSS: ${stage.enemy.name.uppercase()}" else stage.enemy.name.uppercase(),
+                        text = if (stage.enemy.isBoss) "${strings.bossPrefix}: ${if (language == AppLanguage.EN) eName.uppercase() else eName}" else if (language == AppLanguage.EN) eName.uppercase() else eName,
                         color = if (stage.enemy.isBoss) KemColors.GoldCoin else KemColors.TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp
@@ -377,7 +394,7 @@ private fun BattleHud(
                 )
                 if (engine.enemy.isBoss) {
                     Text(
-                        text = if (engine.enemy.bossPhase == 2) "PHASE 2: PHANTOM SUSANOO ACTIVE" else "PHASE 1 • ${stage.enemy.title}",
+                        text = if (engine.enemy.bossPhase == 2) strings.phase2Text else "${strings.phase1Prefix} • ${GameStrings.enemyTitle(stage.enemy, language)}",
                         color = KemColors.BloodRed,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp

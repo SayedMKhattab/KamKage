@@ -35,10 +35,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,18 +65,22 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AppLanguage
 import com.example.data.CharacterCatalog
 import com.example.data.PlayerProgress
 import com.example.ui.GameScreen
+import com.example.ui.GameStrings
 import com.example.ui.GearScreenMode
 import com.example.ui.arena.portraitResIdFor
 import com.example.ui.components.ShinobiButton
@@ -87,8 +92,11 @@ import com.example.ui.theme.KemColors
 fun MainMenuScreen(
     progress: PlayerProgress,
     onSelectCharacter: (String) -> Boolean,
-    onNavigate: (GameScreen) -> Unit
+    onNavigate: (GameScreen) -> Unit,
+    onToggleLanguage: () -> Unit = {}
 ) {
+    val lang = progress.language
+    val strings = GameStrings.forLanguage(lang)
     val roster = CharacterCatalog.playableCharacters
     val initialIdx = remember(progress.selectedCharacterId) {
         roster.indexOfFirst { it.id == progress.selectedCharacterId }.coerceAtLeast(0)
@@ -123,82 +131,96 @@ fun MainMenuScreen(
         label = "glow"
     )
 
-    VillageBackdrop(scrimAlpha = 0.14f) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Top subtle status strip (no bulky cards)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        VillageBackdrop(scrimAlpha = 0.14f) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
+                // Top subtle status strip
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_kemkage_logo),
-                        contentDescription = "KemKage Logo",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .height(58.dp)
-                            .testTag("kemkage_logo_image")
-                    )
-                    if (progress.playerName.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_kemkage_logo),
+                            contentDescription = "KemKage Logo",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .height(58.dp)
+                                .testTag("kemkage_logo_image")
+                        )
+                        if (progress.playerName.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0x99110D1B),
+                                border = BorderStroke(1.dp, KemColors.GoldCoin.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = "${progress.playerName} • ${strings.ageLabel} ${progress.playerAge}",
+                                    color = KemColors.GoldCoin,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StatPill(label = "${strings.levelShort} ${progress.level}", accent = KemColors.ChakraPurple)
+                        StatPill(label = "${progress.gold} ${strings.goldLabel}", accent = KemColors.GoldCoin, showStar = true)
+                        StatPill(label = "${progress.skillPoints} ${strings.spLabel}", accent = KemColors.CrimsonRed, showBolt = true)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0x99110D1B),
-                            border = BorderStroke(1.dp, KemColors.GoldCoin.copy(alpha = 0.45f))
+                            color = Color(0xAA140F20),
+                            border = BorderStroke(1.dp, KemColors.ChakraCyan.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = onToggleLanguage)
+                                .testTag("language_toggle_button")
                         ) {
-                            Text(
-                                text = "${progress.playerName} • Age ${progress.playerAge}",
-                                color = KemColors.GoldCoin,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = "Switch Language",
+                                    tint = KemColors.ChakraCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = strings.langToggleLabel,
+                                    color = KemColors.ChakraCyan,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
                     }
                 }
 
+                // Center Split: ALWAYS Left = Character Display + Arrows; Right = ENTER BATTLE / LOCAL MULTIPLAYER / SETTINGS
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StatPill(label = "LV ${progress.level}", accent = KemColors.ChakraPurple)
-                    StatPill(label = "${progress.gold} GOLD", accent = KemColors.GoldCoin, showStar = true)
-                    StatPill(label = "${progress.skillPoints} SP", accent = KemColors.CrimsonRed, showBolt = true)
-                    IconButton(
-                        onClick = { onNavigate(GameScreen.CharacterSelection) },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x88140F20))
-                            .testTag("custom_sprites_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.UploadFile,
-                            contentDescription = "Character Roster & Sprite Importer",
-                            tint = KemColors.ChakraCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            // Center Split: Left = Character Display + Arrows; Right = ENTER BATTLE / LOCAL MULTIPLAYER / SETTINGS
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 // LEFT: Player Character Showcase
                 Column(
                     modifier = Modifier
@@ -325,14 +347,18 @@ fun MainMenuScreen(
                         }
                     }
 
+                    val heroNameDisplay = GameStrings.heroName(browsedHero, lang)
+                    val unlockDisplay = GameStrings.heroUnlockCondition(browsedHero, lang)
+                    val specialDisplay = GameStrings.specialName(browsedHero, lang)
+
                     // Character Name, Level underneath Name, & Select / Unlock Reason
                     Text(
-                        text = browsedHero.name.uppercase(),
+                        text = if (lang == AppLanguage.EN) heroNameDisplay.uppercase() else heroNameDisplay,
                         style = TextStyle(
                             color = Color.White,
                             fontWeight = FontWeight.Black,
                             fontSize = 17.sp,
-                            letterSpacing = 1.2.sp,
+                            letterSpacing = if (lang == AppLanguage.EN) 1.2.sp else 0.sp,
                             shadow = Shadow(Color(0xF0000000), Offset(2f, 2f), 6f)
                         ),
                         maxLines = 1,
@@ -342,9 +368,9 @@ fun MainMenuScreen(
 
                     Text(
                         text = if (isUnlocked) {
-                            "Level ${progress.level} • ${browsedHero.abilities.specialName}"
+                            "${strings.levelShort} ${progress.level} • $specialDisplay"
                         } else {
-                            "Locked • ${browsedHero.unlockConditionText}"
+                            "${strings.lockedPrefix} • $unlockDisplay"
                         },
                         style = TextStyle(
                             color = if (isUnlocked) KemColors.GoldCoin else Color(0xFFFF758F),
@@ -361,7 +387,7 @@ fun MainMenuScreen(
 
                     if (isUnlocked) {
                         ShinobiButton(
-                            text = if (isSelected) "SELECTED" else "SELECT CHARACTER",
+                            text = if (isSelected) strings.selectedBtn else strings.selectCharacterBtn,
                             onClick = { onSelectCharacter(browsedHero.id) },
                             enabled = !isSelected,
                             primaryColor = if (isSelected) KemColors.ChakraPurple else Color(0xFFFF7A00),
@@ -389,13 +415,13 @@ fun MainMenuScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "Locked",
+                                    contentDescription = strings.lockedPrefix,
                                     tint = KemColors.GoldCoin,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = browsedHero.unlockConditionText.uppercase(),
+                                    text = if (lang == AppLanguage.EN) unlockDisplay.uppercase() else unlockDisplay,
                                     color = KemColors.GoldCoin,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 10.sp,
@@ -416,7 +442,7 @@ fun MainMenuScreen(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    // 1. ENTER BATTLE — Floating glowing anime typography directly over Konoha Village (NO rectangular card/solid background!)
+                    // 1. ENTER BATTLE — Floating glowing anime typography directly over Konoha Village
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -427,7 +453,7 @@ fun MainMenuScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "ENTER BATTLE",
+                                text = strings.enterBattleTitle,
                                 style = TextStyle(
                                     brush = Brush.horizontalGradient(
                                         colors = listOf(
@@ -438,7 +464,7 @@ fun MainMenuScreen(
                                     ),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 33.sp,
-                                    letterSpacing = 2.5.sp,
+                                    letterSpacing = if (lang == AppLanguage.EN) 2.5.sp else 0.sp,
                                     shadow = Shadow(
                                         color = Color(0xF509060E),
                                         offset = Offset(3f, 4f),
@@ -448,18 +474,19 @@ fun MainMenuScreen(
                                 textAlign = TextAlign.End
                             )
                             Text(
-                                text = "10-STAGE SHINOBI MISSION MAP",
+                                text = strings.enterBattleSubtitle,
                                 style = TextStyle(
                                     color = Color.White.copy(alpha = glowPulse),
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 11.sp,
-                                    letterSpacing = 2.sp,
+                                    letterSpacing = if (lang == AppLanguage.EN) 2.sp else 0.sp,
                                     shadow = Shadow(
                                         color = Color(0xF0000000),
                                         offset = Offset(2f, 2f),
                                         blurRadius = 6f
                                     )
-                                )
+                                ),
+                                textAlign = TextAlign.End
                             )
                         }
                     }
@@ -468,8 +495,8 @@ fun MainMenuScreen(
 
                     // 2. LOCAL MULTIPLAYER (directly under ENTER BATTLE)
                     MenuOptionPill(
-                        title = "LOCAL MULTIPLAYER",
-                        subtitle = "Wi-Fi Direct Offline 1v1 & 2P Co-op",
+                        title = strings.localMultiplayerTitle,
+                        subtitle = strings.localMultiplayerSubtitle,
                         icon = Icons.Rounded.Wifi,
                         accent = KemColors.ChakraCyan,
                         testTag = "local_multiplayer_button",
@@ -480,8 +507,8 @@ fun MainMenuScreen(
 
                     // 3. SETTINGS (underneath LOCAL MULTIPLAYER)
                     MenuOptionPill(
-                        title = "SETTINGS",
-                        subtitle = "Sound, Haptics & Difficulty",
+                        title = strings.settingsTitle,
+                        subtitle = strings.settingsSubtitle,
                         icon = Icons.Rounded.Settings,
                         accent = KemColors.GoldCoin,
                         testTag = "settings_menu_button",
@@ -499,8 +526,8 @@ fun MainMenuScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 BottomMenuTab(
-                    title = "SKILL TREE",
-                    badge = "${progress.skillPoints} SP",
+                    title = strings.skillTreeTab,
+                    badge = "${progress.skillPoints} ${strings.spLabel}",
                     icon = Icons.Rounded.AutoAwesome,
                     accent = KemColors.ChakraPurple,
                     testTag = "skill_tree_menu_button",
@@ -508,8 +535,8 @@ fun MainMenuScreen(
                     onClick = { onNavigate(GameScreen.SkillTree) }
                 )
                 BottomMenuTab(
-                    title = "GEAR UPGRADE",
-                    badge = "FORGE",
+                    title = strings.gearUpgradeTab,
+                    badge = strings.forgeBadge,
                     icon = Icons.Rounded.Build,
                     accent = KemColors.CrimsonRed,
                     testTag = "gear_upgrade_menu_button",
@@ -517,7 +544,7 @@ fun MainMenuScreen(
                     onClick = { onNavigate(GameScreen.CharacterStatus(GearScreenMode.UPGRADE)) }
                 )
                 BottomMenuTab(
-                    title = "STORE",
+                    title = strings.storeTab,
                     badge = "${progress.gold}G",
                     icon = Icons.Rounded.ShoppingBag,
                     accent = KemColors.GoldCoin,
@@ -527,6 +554,7 @@ fun MainMenuScreen(
                 )
             }
         }
+    }
     }
 }
 

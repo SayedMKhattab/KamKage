@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,12 +29,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppLanguage
+import com.example.ui.GameStrings
 import com.example.ui.theme.KemColors
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -120,6 +125,7 @@ fun CombatActionCluster(
     specialCooldownSec: Float = 0f,
     secondaryCooldownSec: Float = 0f,
     ultimateCooldownSec: Float = 0f,
+    language: AppLanguage = AppLanguage.EN,
     onAttack: () -> Unit,
     onSpecial: () -> Unit,
     onSecondary: () -> Unit,
@@ -130,91 +136,94 @@ fun CombatActionCluster(
     onTransform: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+    val strings = GameStrings.forLanguage(language)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (canTransform) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (canTransform) {
+                    TapCircleButton(
+                        label = if (isTransformed) strings.activeLabel else strings.awakenLabel,
+                        size = 52.dp,
+                        accent = KemColors.ChakraPurple,
+                        enabled = !isTransformed,
+                        testTag = "awaken_button",
+                        onClick = onTransform
+                    )
+                }
+                HoldCircleButton(
+                    label = strings.blockLabel,
+                    size = 54.dp,
+                    accent = KemColors.ChakraCyan,
+                    testTag = "block_button",
+                    onHoldChanged = onBlockChanged
+                )
                 TapCircleButton(
-                    label = if (isTransformed) "ACTIVE" else "AWAKEN",
-                    size = 52.dp,
-                    accent = KemColors.ChakraPurple,
-                    enabled = !isTransformed,
-                    testTag = "awaken_button",
-                    onClick = onTransform
+                    label = strings.dodgeLabel,
+                    size = 54.dp,
+                    accent = Color(0xFF4CC9F0),
+                    enabled = true,
+                    testTag = "dodge_button",
+                    onClick = onDodge
+                )
+                TapCircleButton(
+                    label = strings.jumpLabel,
+                    size = 56.dp,
+                    accent = Color(0xFFB8B0C8),
+                    enabled = true,
+                    testTag = "jump_button",
+                    onClick = onJump
                 )
             }
-            HoldCircleButton(
-                label = "BLOCK",
-                size = 54.dp,
-                accent = KemColors.ChakraCyan,
-                testTag = "block_button",
-                onHoldChanged = onBlockChanged
-            )
-            TapCircleButton(
-                label = "DODGE",
-                size = 54.dp,
-                accent = Color(0xFF4CC9F0),
-                enabled = true,
-                testTag = "dodge_button",
-                onClick = onDodge
-            )
-            TapCircleButton(
-                label = "JUMP",
-                size = 56.dp,
-                accent = Color(0xFFB8B0C8),
-                enabled = true,
-                testTag = "jump_button",
-                onClick = onJump
-            )
-        }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            TapCircleButton(
-                label = if (ultimateCooldownSec > 0.1f) "${"%.1f".format(ultimateCooldownSec)}s" else "ULT",
-                subLabel = "75 CK",
-                size = 58.dp,
-                accent = KemColors.GoldCoin,
-                enabled = canUltimate,
-                testTag = "ultimate_button",
-                onClick = onUltimate
-            )
-            TapCircleButton(
-                label = if (secondaryCooldownSec > 0.1f) "${"%.1f".format(secondaryCooldownSec)}s" else techniqueLabel.take(6),
-                subLabel = "TECH",
-                size = 62.dp,
-                accent = KemColors.ChakraCyan,
-                enabled = canSecondary,
-                testTag = "secondary_button",
-                onClick = onSecondary
-            )
-            TapCircleButton(
-                label = if (specialCooldownSec > 0.1f) "${"%.1f".format(specialCooldownSec)}s" else specialLabel.take(7),
-                subLabel = "JUTSU",
-                size = 66.dp,
-                accent = KemColors.ChakraPurple,
-                enabled = canSpecial,
-                testTag = "special_button",
-                onClick = onSpecial
-            )
-            Spacer(Modifier.width(2.dp))
-            TapCircleButton(
-                label = "ATK",
-                subLabel = "COMBO",
-                size = 80.dp,
-                accent = KemColors.CrimsonRed,
-                enabled = true,
-                testTag = "attack_button",
-                onClick = onAttack
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                TapCircleButton(
+                    label = if (ultimateCooldownSec > 0.1f) "${"%.1f".format(ultimateCooldownSec)}s" else strings.ultLabel,
+                    subLabel = "75 ${strings.ckShort}",
+                    size = 58.dp,
+                    accent = KemColors.GoldCoin,
+                    enabled = canUltimate,
+                    testTag = "ultimate_button",
+                    onClick = onUltimate
+                )
+                TapCircleButton(
+                    label = if (secondaryCooldownSec > 0.1f) "${"%.1f".format(secondaryCooldownSec)}s" else techniqueLabel.take(7),
+                    subLabel = strings.techSub,
+                    size = 62.dp,
+                    accent = KemColors.ChakraCyan,
+                    enabled = canSecondary,
+                    testTag = "secondary_button",
+                    onClick = onSecondary
+                )
+                TapCircleButton(
+                    label = if (specialCooldownSec > 0.1f) "${"%.1f".format(specialCooldownSec)}s" else specialLabel.take(7),
+                    subLabel = strings.jutsuSub,
+                    size = 66.dp,
+                    accent = KemColors.ChakraPurple,
+                    enabled = canSpecial,
+                    testTag = "special_button",
+                    onClick = onSpecial
+                )
+                Spacer(Modifier.width(2.dp))
+                TapCircleButton(
+                    label = strings.atkLabel,
+                    subLabel = strings.comboSub,
+                    size = 80.dp,
+                    accent = KemColors.CrimsonRed,
+                    enabled = true,
+                    testTag = "attack_button",
+                    onClick = onAttack
+                )
+            }
         }
     }
 }

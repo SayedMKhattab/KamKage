@@ -4,16 +4,21 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.AppLanguage
 import com.example.data.BattleRewardSummary
 import com.example.data.CharacterCatalog
 import com.example.data.CustomSpriteRepository
@@ -37,7 +42,9 @@ import com.example.multiplayer.MultiplayerMode
 import com.example.multiplayer.MultiplayerRole
 import com.example.ui.GameScreen
 import com.example.ui.GearScreenMode
+import com.example.ui.screens.BattleArenaScreen
 import com.example.ui.screens.CharacterCreationScreen
+import com.example.ui.screens.CharacterSelectionScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.RewardsScreen
 import com.example.ui.screens.StageSelectionScreen
@@ -556,5 +563,120 @@ class ExampleRobolectricTest {
         assertTrue(upStats.defense > baseStats.defense)
         assertFalse(SkillTreeCatalog.getById("nin_3")!!.prerequisiteId == null)
         assertTrue(EquipmentCatalog.getById("blood_katana").atkAt(3) > EquipmentCatalog.getById("blood_katana").atkAt(1))
+    }
+
+    @Test
+    fun `language selection persists across serialize, deserialize and resetProgress`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        val arabicProgress = PlayerProgress(
+            profileCreated = true,
+            playerName = "Boruto",
+            playerAge = 12,
+            language = AppLanguage.AR
+        )
+        val json = repo.serialize(arabicProgress)
+        val restored = repo.deserialize(json)
+        assertEquals(AppLanguage.AR, restored.language)
+
+        runBlocking { repo.persistNow(arabicProgress) }
+        repo.resetProgress()
+        assertEquals(AppLanguage.AR, repo.progress.value.language)
+    }
+
+    @Test
+    fun `main menu removes upload button, shows Arabic toggle and keeps showcase left and menu right under RTL`() {
+        val arabicProgress = PlayerProgress(
+            profileCreated = true,
+            playerName = "ناروتو",
+            playerAge = 14,
+            language = AppLanguage.AR
+        )
+        var toggleCalls = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                KemKageTheme {
+                    MainMenuScreen(
+                        progress = arabicProgress,
+                        onSelectCharacter = { true },
+                        onToggleLanguage = { toggleCalls++ },
+                        onNavigate = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("custom_sprites_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("language_toggle_button").assertIsDisplayed().performClick()
+        assertEquals(1, toggleCalls)
+        composeRule.onNodeWithText("ابدأ القتال").assertIsDisplayed()
+
+        val showcaseLeft = composeRule.onNodeWithTag("displayed_character_name").getUnclippedBoundsInRoot().left
+        val menuLeft = composeRule.onNodeWithTag("enter_battle_button").getUnclippedBoundsInRoot().left
+        assertTrue(
+            "Character showcase ($showcaseLeft) must stay strictly LEFT of battle menu ($menuLeft)",
+            showcaseLeft < menuLeft
+        )
+    }
+
+    @Test
+    fun `character selection removes image upload buttons and localizes in Arabic`() {
+        val arabicProgress = PlayerProgress(
+            profileCreated = true,
+            playerName = "ناروتو",
+            playerAge = 14,
+            language = AppLanguage.AR
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                KemKageTheme {
+                    CharacterSelectionScreen(
+                        progress = arabicProgress,
+                        onSelectCharacter = { true },
+                        onBack = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("missing_assets_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("import_sprites_special").assertDoesNotExist()
+        composeRule.onNodeWithText("قائمة النينجا").assertIsDisplayed()
+    }
+
+    @Test
+    fun `battle arena keeps movement joystick left and attack cluster right under RTL Arabic`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val stage = StageCatalog.stages.first()
+        val hero = CharacterCatalog.getById("naruto")
+        val stats = PlayerProgress().computeStats()
+        val engine = CombatEngine(stage, hero, stats, GameDifficulty.CHUNIN)
+        val spriteRepo = CustomSpriteRepository(context)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                KemKageTheme {
+                    BattleArenaScreen(
+                        stage = stage,
+                        stats = stats,
+                        engine = engine,
+                        customSpriteRepository = spriteRepo,
+                        language = AppLanguage.AR,
+                        onBattleComplete = { _, _, _, _ -> },
+                        onRetreat = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val joystickBounds = composeRule.onNodeWithTag("virtual_joystick").getUnclippedBoundsInRoot()
+        val attackBounds = composeRule.onNodeWithTag("attack_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Movement joystick (${joystickBounds.left}) must stay strictly LEFT of attack button (${attackBounds.left})",
+            joystickBounds.left < attackBounds.left
+        )
     }
 }

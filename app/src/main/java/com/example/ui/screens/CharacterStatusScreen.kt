@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,15 +30,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppLanguage
 import com.example.data.CharacterCatalog
 import com.example.data.EquipmentCatalog
 import com.example.data.EquipmentItem
 import com.example.data.EquipmentSlot
 import com.example.data.PlayerProgress
+import com.example.ui.GameStrings
 import com.example.ui.GearScreenMode
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.ShinobiButton
@@ -53,6 +58,8 @@ fun CharacterStatusScreen(
     onUpgrade: (EquipmentItem) -> Unit,
     onBack: () -> Unit
 ) {
+    val lang = progress.language
+    val strings = GameStrings.forLanguage(lang)
     val stats = progress.computeStats()
     val hero = CharacterCatalog.getById(progress.selectedCharacterId)
     var mode by remember(initialMode) { mutableStateOf(initialMode) }
@@ -66,193 +73,195 @@ fun CharacterStatusScreen(
         }
     }
 
-    VillageBackdrop(scrimAlpha = 0.62f) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            ScreenTopBar(
-                title = if (mode == GearScreenMode.STORE) "Shinobi Store" else "Gear Upgrade Forge",
-                progress = progress,
-                onBack = onBack
-            )
-
-            Row(
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        VillageBackdrop(scrimAlpha = 0.62f) {
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                Surface(
+                ScreenTopBar(
+                    title = if (mode == GearScreenMode.STORE) strings.storeScreenTitle else strings.forgeScreenTitle,
+                    progress = progress,
+                    onBack = onBack
+                )
+
+                Row(
                     modifier = Modifier
-                        .weight(0.92f)
-                        .fillMaxHeight(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = KemColors.CardSurface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, KemColors.CardBorder)
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    Surface(
+                        modifier = Modifier
+                            .weight(0.92f)
+                            .fillMaxHeight(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = KemColors.CardSurface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, KemColors.CardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text(
+                                    text = GameStrings.heroName(hero, lang).uppercase(),
+                                    color = KemColors.TextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    text = strings.combatPowerFmt(stats.powerRating),
+                                    color = KemColors.GoldCoin,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                Spacer(Modifier.height(8.dp))
+
+                                StatRow(strings.statMaxHp, "${stats.maxHp}", KemColors.CrimsonRed)
+                                StatRow(strings.statMaxChakra, "${stats.maxChakra}", KemColors.ChakraPurple)
+                                StatRow(strings.statAttack, "${stats.attack}", KemColors.GoldCoin)
+                                StatRow(strings.statDefense, "${stats.defense}", KemColors.ChakraCyan)
+                                StatRow(strings.statSpeed, "${stats.speed}", KemColors.EmeraldWin)
+                                StatRow(strings.statCrit, "${(stats.critChance * 100).toInt()}%", KemColors.NeonViolet)
+                                StatRow(strings.statChakraRegen, "${"%.1f".format(stats.chakraRegenPerSec)}/s", KemColors.ChakraCyan)
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ShinobiButton(
+                                    text = strings.gearForgeBtn,
+                                    onClick = { mode = GearScreenMode.UPGRADE },
+                                    primaryColor = if (mode == GearScreenMode.UPGRADE) KemColors.CrimsonRed else Color(0xFF2D253B),
+                                    modifier = Modifier.weight(1f).testTag("mode_upgrade_tab")
+                                )
+                                ShinobiButton(
+                                    text = strings.storeBtn,
+                                    onClick = { mode = GearScreenMode.STORE },
+                                    primaryColor = if (mode == GearScreenMode.STORE) KemColors.GoldCoin else Color(0xFF2D253B),
+                                    modifier = Modifier.weight(1f).testTag("mode_store_tab")
+                                )
+                            }
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .weight(1.48f)
+                            .fillMaxHeight()
                     ) {
-                        Column {
-                            Text(
-                                text = hero.name.uppercase(),
-                                color = KemColors.TextPrimary,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp
-                            )
-                            Text(
-                                text = "Combat Power: ${stats.powerRating}",
-                                color = KemColors.GoldCoin,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                            Spacer(Modifier.height(8.dp))
-
-                            StatRow("Max HP", "${stats.maxHp}", KemColors.CrimsonRed)
-                            StatRow("Max Chakra", "${stats.maxChakra}", KemColors.ChakraPurple)
-                            StatRow("Attack Power", "${stats.attack}", KemColors.GoldCoin)
-                            StatRow("Defense", "${stats.defense}", KemColors.ChakraCyan)
-                            StatRow("Speed", "${stats.speed}", KemColors.EmeraldWin)
-                            StatRow("Crit Chance", "${(stats.critChance * 100).toInt()}%", KemColors.NeonViolet)
-                            StatRow("Chakra Regen", "${"%.1f".format(stats.chakraRegenPerSec)}/s", KemColors.ChakraCyan)
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShinobiButton(
-                                text = "Gear Forge",
-                                onClick = { mode = GearScreenMode.UPGRADE },
-                                primaryColor = if (mode == GearScreenMode.UPGRADE) KemColors.CrimsonRed else Color(0xFF2D253B),
-                                modifier = Modifier.weight(1f).testTag("mode_upgrade_tab")
-                            )
-                            ShinobiButton(
-                                text = "Store",
-                                onClick = { mode = GearScreenMode.STORE },
-                                primaryColor = if (mode == GearScreenMode.STORE) KemColors.GoldCoin else Color(0xFF2D253B),
-                                modifier = Modifier.weight(1f).testTag("mode_store_tab")
-                            )
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1.48f)
-                        .fillMaxHeight()
-                ) {
-                    SecondaryTabRow(
-                        selectedTabIndex = selectedSlot.ordinal,
-                        containerColor = KemColors.CardSurface.copy(alpha = 0.92f),
-                        contentColor = KemColors.CrimsonRed
-                    ) {
-                        EquipmentSlot.entries.forEach { slot ->
-                            Tab(
-                                selected = selectedSlot == slot,
-                                onClick = { selectedSlot = slot },
-                                text = {
-                                    Text(
-                                        text = slot.label.uppercase(),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(slotItems, key = { it.id }) { item ->
-                            val owned = item.id in progress.ownedEquipmentIds
-                            val equipped = item.id in setOf(
-                                progress.equippedWeaponId,
-                                progress.equippedArmorId,
-                                progress.equippedTalismanId
-                            )
-                            val lv = progress.getEquipmentLevel(item.id)
-                            val upgradeCost = item.upgradeCost(lv)
-                            val isMax = lv >= EquipmentCatalog.maxLevel
-
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = KemColors.CardSurface.copy(alpha = 0.94f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (equipped) KemColors.CrimsonRed else KemColors.CardBorder
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = item.name,
-                                                color = KemColors.TextPrimary,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 14.sp
-                                            )
-                                            if (owned) {
-                                                Text(
-                                                    text = "LV $lv/${EquipmentCatalog.maxLevel}",
-                                                    color = KemColors.GoldCoin,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp
-                                                )
-                                            }
-                                        }
+                        SecondaryTabRow(
+                            selectedTabIndex = selectedSlot.ordinal,
+                            containerColor = KemColors.CardSurface.copy(alpha = 0.92f),
+                            contentColor = KemColors.CrimsonRed
+                        ) {
+                            EquipmentSlot.entries.forEach { slot ->
+                                Tab(
+                                    selected = selectedSlot == slot,
+                                    onClick = { selectedSlot = slot },
+                                    text = {
                                         Text(
-                                            text = item.description,
-                                            color = KemColors.TextSecondary,
-                                            fontSize = 11.sp
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = buildEquipmentBonusesText(item, lv),
-                                            color = KemColors.NeonViolet,
+                                            text = GameStrings.equipSlotLabel(slot, lang),
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
                                     }
+                                )
+                            }
+                        }
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (!owned) {
-                                            ShinobiButton(
-                                                text = "Buy ${item.purchasePrice}G",
-                                                onClick = { onBuyOrEquip(item) },
-                                                enabled = progress.gold >= item.purchasePrice,
-                                                primaryColor = KemColors.GoldCoin,
-                                                modifier = Modifier.testTag("buy_item_${item.id}")
+                        Spacer(Modifier.height(10.dp))
+
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(slotItems, key = { it.id }) { item ->
+                                val owned = item.id in progress.ownedEquipmentIds
+                                val equipped = item.id in setOf(
+                                    progress.equippedWeaponId,
+                                    progress.equippedArmorId,
+                                    progress.equippedTalismanId
+                                )
+                                val lv = progress.getEquipmentLevel(item.id)
+                                val upgradeCost = item.upgradeCost(lv)
+                                val isMax = lv >= EquipmentCatalog.maxLevel
+
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = KemColors.CardSurface.copy(alpha = 0.94f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (equipped) KemColors.CrimsonRed else KemColors.CardBorder
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = GameStrings.equipName(item, lang),
+                                                    color = KemColors.TextPrimary,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontSize = 14.sp
+                                                )
+                                                if (owned) {
+                                                    Text(
+                                                        text = "${strings.levelShort} $lv/${EquipmentCatalog.maxLevel}",
+                                                        color = KemColors.GoldCoin,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = GameStrings.equipDesc(item, lang),
+                                                color = KemColors.TextSecondary,
+                                                fontSize = 11.sp
                                             )
-                                        } else {
-                                            ShinobiButton(
-                                                text = if (equipped) "Equipped" else "Equip",
-                                                onClick = { onBuyOrEquip(item) },
-                                                enabled = !equipped,
-                                                primaryColor = KemColors.ChakraPurple
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = buildEquipmentBonusesText(item, lv, lang),
+                                                color = KemColors.NeonViolet,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp
                                             )
-                                            ShinobiButton(
-                                                text = if (isMax) "MAX" else "Up ${upgradeCost}G",
-                                                onClick = { onUpgrade(item) },
-                                                enabled = !isMax && progress.gold >= upgradeCost,
-                                                primaryColor = KemColors.CrimsonRed,
-                                                modifier = Modifier.testTag("upgrade_item_${item.id}")
-                                            )
+                                        }
+
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (!owned) {
+                                                ShinobiButton(
+                                                    text = strings.buyFmt(item.purchasePrice),
+                                                    onClick = { onBuyOrEquip(item) },
+                                                    enabled = progress.gold >= item.purchasePrice,
+                                                    primaryColor = KemColors.GoldCoin,
+                                                    modifier = Modifier.testTag("buy_item_${item.id}")
+                                                )
+                                            } else {
+                                                ShinobiButton(
+                                                    text = if (equipped) strings.equippedBtn else strings.equipBtn,
+                                                    onClick = { onBuyOrEquip(item) },
+                                                    enabled = !equipped,
+                                                    primaryColor = KemColors.ChakraPurple
+                                                )
+                                                ShinobiButton(
+                                                    text = if (isMax) strings.maxBtn else strings.upFmt(upgradeCost),
+                                                    onClick = { onUpgrade(item) },
+                                                    enabled = !isMax && progress.gold >= upgradeCost,
+                                                    primaryColor = KemColors.CrimsonRed,
+                                                    modifier = Modifier.testTag("upgrade_item_${item.id}")
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -278,17 +287,26 @@ private fun StatRow(label: String, value: String, color: Color) {
     }
 }
 
-private fun buildEquipmentBonusesText(item: EquipmentItem, lv: Int): String {
+private fun buildEquipmentBonusesText(item: EquipmentItem, lv: Int, lang: AppLanguage): String {
     val parts = mutableListOf<String>()
     val atk = item.atkAt(lv)
     val def = item.defAt(lv)
     val hp = item.hpAt(lv)
     val ck = item.chakraAt(lv)
-    if (atk > 0) parts += "+$atk ATK"
-    if (def > 0) parts += "+$def DEF"
-    if (hp > 0) parts += "+$hp HP"
-    if (ck > 0) parts += "+$ck CK"
-    if (item.bonusCrit > 0f) parts += "+${(item.bonusCrit * 100).toInt()}% CRIT"
-    if (item.bonusRegenPct > 0f) parts += "+${(item.bonusRegenPct * 100).toInt()}% REGEN"
+    if (lang == AppLanguage.AR) {
+        if (atk > 0) parts += "+$atk هجوم"
+        if (def > 0) parts += "+$def دفاع"
+        if (hp > 0) parts += "+$hp صحة"
+        if (ck > 0) parts += "+$ck تشاكرا"
+        if (item.bonusCrit > 0f) parts += "+${(item.bonusCrit * 100).toInt()}% حرج"
+        if (item.bonusRegenPct > 0f) parts += "+${(item.bonusRegenPct * 100).toInt()}% تجدد"
+    } else {
+        if (atk > 0) parts += "+$atk ATK"
+        if (def > 0) parts += "+$def DEF"
+        if (hp > 0) parts += "+$hp HP"
+        if (ck > 0) parts += "+$ck CK"
+        if (item.bonusCrit > 0f) parts += "+${(item.bonusCrit * 100).toInt()}% CRIT"
+        if (item.bonusRegenPct > 0f) parts += "+${(item.bonusRegenPct * 100).toInt()}% REGEN"
+    }
     return parts.joinToString("  •  ")
 }

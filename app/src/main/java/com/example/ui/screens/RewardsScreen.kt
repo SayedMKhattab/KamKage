@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,11 +41,17 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppLanguage
 import com.example.data.BattleRewardSummary
+import com.example.data.CharacterCatalog
+import com.example.data.StageCatalog
+import com.example.ui.GameStrings
 import com.example.ui.components.ShinobiButton
 import com.example.ui.components.VillageBackdrop
 import com.example.ui.theme.KemColors
@@ -56,10 +63,17 @@ import kotlin.math.sin
 fun RewardsScreen(
     summary: BattleRewardSummary,
     canAdvanceNextStage: Boolean,
+    language: AppLanguage = AppLanguage.EN,
     onNextStage: () -> Unit,
     onReplayStage: () -> Unit,
     onReturnMainMenu: () -> Unit
 ) {
+    val strings = GameStrings.forLanguage(language)
+    val stageObj = StageCatalog.stages.getOrNull(summary.stageIndex)
+    val localizedStageTitle = stageObj?.let { GameStrings.stageTitle(it, language) } ?: summary.stageTitle
+    val localizedEnemyName = stageObj?.let { GameStrings.enemyName(it.enemy, language) } ?: summary.enemyName
+    val nextStageObj = StageCatalog.stages.getOrNull(summary.stageIndex + 1)
+
     val glowAnim = rememberInfiniteTransition(label = "rewards_star_glow")
     val goldenPulse by glowAnim.animateFloat(
         initialValue = 0.88f,
@@ -80,216 +94,233 @@ fun RewardsScreen(
         label = "orbit"
     )
 
-    VillageBackdrop(scrimAlpha = 0.58f) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        VillageBackdrop(scrimAlpha = 0.58f) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = KemColors.CardSurface.copy(alpha = 0.96f),
-                border = BorderStroke(
-                    2.2.dp,
-                    when {
-                        summary.isGoldenPerfectStars -> Color(0xFFFFEA00)
-                        summary.victory -> KemColors.GoldCoin
-                        else -> KemColors.CrimsonRed
-                    }
-                )
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
+                Surface(
                     modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = KemColors.CardSurface.copy(alpha = 0.96f),
+                    border = BorderStroke(
+                        2.2.dp,
+                        when {
+                            summary.isGoldenPerfectStars -> Color(0xFFFFEA00)
+                            summary.victory -> KemColors.GoldCoin
+                            else -> KemColors.CrimsonRed
+                        }
+                    )
                 ) {
-                    Text(
-                        text = if (summary.victory) "VICTORY — MISSION COMPLETE" else "DEFEAT — REGROUP & TRAIN",
-                        color = if (summary.victory) KemColors.GoldCoin else KemColors.CrimsonRed,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 19.sp,
-                        letterSpacing = 1.6.sp,
-                        modifier = Modifier.testTag("rewards_result_title")
-                    )
-
-                    Text(
-                        text = "Stage ${summary.stageNumber}: ${summary.stageTitle} • vs ${summary.enemyName} • HP Remaining: ${summary.remainingHpPercent}%",
-                        color = KemColors.TextSecondary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
-                        modifier = Modifier.testTag("rewards_stage_hp_text")
-                    )
-
-                    Spacer(Modifier.height(6.dp))
-
-                    // Three-Star Rating Bar (with Shining Golden Glow Animation on 100% HP!)
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("rewards_stars_row")
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (summary.isGoldenPerfectStars) {
-                            Canvas(modifier = Modifier.size(width = 240.dp, height = 50.dp)) {
-                                val cx = size.width / 2f
-                                val cy = size.height / 2f
-                                drawOval(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0x88FFEA00),
-                                            Color(0x44FFB703),
-                                            Color.Transparent
+                        Text(
+                            text = if (summary.victory) strings.victoryResultTitle else strings.defeatResultTitle,
+                            color = if (summary.victory) KemColors.GoldCoin else KemColors.CrimsonRed,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 19.sp,
+                            letterSpacing = 1.2.sp,
+                            modifier = Modifier.testTag("rewards_result_title")
+                        )
+
+                        Text(
+                            text = strings.rewardsStageHpFmt(
+                                summary.stageNumber,
+                                localizedStageTitle,
+                                localizedEnemyName,
+                                summary.remainingHpPercent
+                            ),
+                            color = KemColors.TextSecondary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            modifier = Modifier.testTag("rewards_stage_hp_text")
+                        )
+
+                        Spacer(Modifier.height(6.dp))
+
+                        // Three-Star Rating Bar (with Shining Golden Glow Animation on 100% HP!)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("rewards_stars_row")
+                        ) {
+                            if (summary.isGoldenPerfectStars) {
+                                Canvas(modifier = Modifier.size(width = 240.dp, height = 50.dp)) {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    drawOval(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color(0x88FFEA00),
+                                                Color(0x44FFB703),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(cx, cy),
+                                            radius = 120f * goldenPulse
                                         ),
-                                        center = Offset(cx, cy),
-                                        radius = 120f * goldenPulse
-                                    ),
-                                    topLeft = Offset(cx - 120f, cy - 24f),
-                                    size = androidx.compose.ui.geometry.Size(240f, 48f)
-                                )
-                                for (i in 0 until 8) {
-                                    val angle = haloOrbit + i * (PI.toFloat() / 4f)
-                                    val sx = cx + cos(angle) * 94f
-                                    val sy = cy + sin(angle) * 18f
-                                    drawCircle(
-                                        color = Color(0xFFFFF8B8),
-                                        radius = 3f,
-                                        center = Offset(sx, sy)
+                                        topLeft = Offset(cx - 120f, cy - 24f),
+                                        size = androidx.compose.ui.geometry.Size(240f, 48f)
+                                    )
+                                    for (i in 0 until 8) {
+                                        val angle = haloOrbit + i * (PI.toFloat() / 4f)
+                                        val sx = cx + cos(angle) * 94f
+                                        val sy = cy + sin(angle) * 18f
+                                        drawCircle(
+                                            color = Color(0xFFFFF8B8),
+                                            radius = 3f,
+                                            center = Offset(sx, sy)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                for (i in 1..3) {
+                                    val earned = i <= summary.earnedStars
+                                    val starColor = when {
+                                        earned && summary.isGoldenPerfectStars -> Color(0xFFFFEA00)
+                                        earned -> KemColors.GoldCoin
+                                        else -> Color(0xFF3E354E)
+                                    }
+                                    Icon(
+                                        imageVector = if (earned) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                        contentDescription = if (earned) "Star $i Earned" else "Star $i Not Earned",
+                                        tint = starColor,
+                                        modifier = Modifier
+                                            .size(if (summary.isGoldenPerfectStars && earned) 42.dp else 36.dp)
+                                            .scale(if (summary.isGoldenPerfectStars && earned) goldenPulse else 1f)
                                     )
                                 }
                             }
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            for (i in 1..3) {
-                                val earned = i <= summary.earnedStars
-                                val starColor = when {
-                                    earned && summary.isGoldenPerfectStars -> Color(0xFFFFEA00)
-                                    earned -> KemColors.GoldCoin
-                                    else -> Color(0xFF3E354E)
-                                }
-                                Icon(
-                                    imageVector = if (earned) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                                    contentDescription = if (earned) "Star $i Earned" else "Star $i Not Earned",
-                                    tint = starColor,
-                                    modifier = Modifier
-                                        .size(if (summary.isGoldenPerfectStars && earned) 42.dp else 36.dp)
-                                        .scale(if (summary.isGoldenPerfectStars && earned) goldenPulse else 1f)
+                        if (summary.isGoldenPerfectStars) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0x33FFEA00),
+                                border = BorderStroke(1.dp, Color(0xFFFFEA00)),
+                                modifier = Modifier.testTag("golden_perfect_badge")
+                            ) {
+                                Text(
+                                    text = strings.goldenPerfectBadge,
+                                    color = Color(0xFFFFF394),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.8.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
                             }
                         }
-                    }
 
-                    if (summary.isGoldenPerfectStars) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0x33FFEA00),
-                            border = BorderStroke(1.dp, Color(0xFFFFEA00)),
-                            modifier = Modifier.testTag("golden_perfect_badge")
+                        Spacer(Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "100% HP UNTOUCHABLE — SHINING GOLDEN STARS!",
-                                color = Color(0xFFFFF394),
-                                fontWeight = FontWeight.Black,
-                                fontSize = 10.sp,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+                            RewardStatBox(strings.goldEarnedBox, "+${summary.goldEarned}", KemColors.GoldCoin, Modifier.weight(1f))
+                            RewardStatBox(strings.xpGainedBox, "+${summary.xpEarned}", KemColors.ChakraPurple, Modifier.weight(1f))
+                            RewardStatBox(strings.maxComboBox, "${summary.maxCombo} ${strings.hitsSuffix}", KemColors.CrimsonRed, Modifier.weight(1f))
+                            RewardStatBox(strings.starsBox, "${summary.earnedStars} / 3 ★", if (summary.isGoldenPerfectStars) Color(0xFFFFEA00) else KemColors.GoldCoin, Modifier.weight(1f))
                         }
-                    }
 
-                    Spacer(Modifier.height(8.dp))
+                        if (summary.newLevel > summary.oldLevel) {
+                            Spacer(Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = KemColors.ChakraPurple.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, KemColors.ChakraPurple)
+                            ) {
+                                Text(
+                                    text = strings.levelUpFmt(summary.oldLevel, summary.newLevel, summary.skillPointsGained),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        RewardStatBox("GOLD EARNED", "+${summary.goldEarned}", KemColors.GoldCoin, Modifier.weight(1f))
-                        RewardStatBox("XP GAINED", "+${summary.xpEarned}", KemColors.ChakraPurple, Modifier.weight(1f))
-                        RewardStatBox("MAX COMBO", "${summary.maxCombo} HITS", KemColors.CrimsonRed, Modifier.weight(1f))
-                        RewardStatBox("STARS", "${summary.earnedStars} / 3 ★", if (summary.isGoldenPerfectStars) Color(0xFFFFEA00) else KemColors.GoldCoin, Modifier.weight(1f))
-                    }
-
-                    if (summary.newLevel > summary.oldLevel) {
-                        Spacer(Modifier.height(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = KemColors.ChakraPurple.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, KemColors.ChakraPurple)
-                        ) {
+                        if (summary.unlockedNextStageTitle != null) {
+                            Spacer(Modifier.height(4.dp))
+                            val nextText = if (nextStageObj != null) {
+                                strings.unlockedNextFmt(nextStageObj.stageNumber, GameStrings.stageTitle(nextStageObj, language))
+                            } else {
+                                summary.unlockedNextStageTitle
+                            }
                             Text(
-                                text = "LEVEL UP! LV ${summary.oldLevel} → LV ${summary.newLevel} (+${summary.skillPointsGained} SP)",
-                                color = Color.White,
+                                text = nextText,
+                                color = KemColors.EmeraldWin,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                fontSize = 11.sp
                             )
                         }
-                    }
 
-                    if (summary.unlockedNextStageTitle != null) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "UNLOCKED: ${summary.unlockedNextStageTitle}",
-                            color = KemColors.EmeraldWin,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp
-                        )
-                    }
+                        if (summary.newlyUnlockedCharacters.isNotEmpty()) {
+                            Spacer(Modifier.height(2.dp))
+                            val localizedChars = summary.newlyUnlockedCharacters.joinToString(", ") { rawName ->
+                                CharacterCatalog.characters.find { it.name == rawName }
+                                    ?.let { GameStrings.heroName(it, language) }
+                                    ?: rawName
+                            }
+                            Text(
+                                text = strings.newShinobiFmt(localizedChars),
+                                color = KemColors.ChakraCyan,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp
+                            )
+                        }
 
-                    if (summary.newlyUnlockedCharacters.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "NEW SHINOBI: ${summary.newlyUnlockedCharacters.joinToString(", ")}",
-                            color = KemColors.ChakraCyan,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp
-                        )
-                    }
+                        Spacer(Modifier.height(10.dp))
 
-                    Spacer(Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ShinobiButton(
-                            text = "Next Stage",
-                            onClick = onNextStage,
-                            enabled = canAdvanceNextStage,
-                            primaryColor = KemColors.EmeraldWin,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("rewards_next_stage_button")
-                        )
-                        ShinobiButton(
-                            text = "Replay Stage",
-                            onClick = onReplayStage,
-                            primaryColor = KemColors.ChakraPurple,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("rewards_replay_button")
-                        )
-                        ShinobiButton(
-                            text = "Main Menu",
-                            onClick = onReturnMainMenu,
-                            primaryColor = Color(0xFF3E354E),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("rewards_main_menu_button")
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ShinobiButton(
+                                text = strings.nextStageBtn,
+                                onClick = onNextStage,
+                                enabled = canAdvanceNextStage,
+                                primaryColor = KemColors.EmeraldWin,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("rewards_next_stage_button")
+                            )
+                            ShinobiButton(
+                                text = strings.replayStageBtn,
+                                onClick = onReplayStage,
+                                primaryColor = KemColors.ChakraPurple,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("rewards_replay_button")
+                            )
+                            ShinobiButton(
+                                text = strings.mainMenuBtn,
+                                onClick = onReturnMainMenu,
+                                primaryColor = Color(0xFF3E354E),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("rewards_main_menu_button")
+                            )
+                        }
                     }
                 }
             }

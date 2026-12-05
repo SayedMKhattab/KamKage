@@ -266,12 +266,18 @@ class ProgressRepository(private val context: Context) {
         )
     }
 
-    fun updateSettings(sound: Boolean? = null, haptics: Boolean? = null, difficulty: GameDifficulty? = null) {
+    fun updateSettings(
+        sound: Boolean? = null,
+        haptics: Boolean? = null,
+        difficulty: GameDifficulty? = null,
+        language: AppLanguage? = null
+    ) {
         val cur = _progress.value
         val updated = cur.copy(
             soundEnabled = sound ?: cur.soundEnabled,
             hapticsEnabled = haptics ?: cur.hapticsEnabled,
-            difficulty = difficulty ?: cur.difficulty
+            difficulty = difficulty ?: cur.difficulty,
+            language = language ?: cur.language
         )
         commitAndSave(updated)
     }
@@ -284,7 +290,8 @@ class ProgressRepository(private val context: Context) {
             playerAge = cur.playerAge,
             soundEnabled = cur.soundEnabled,
             hapticsEnabled = cur.hapticsEnabled,
-            difficulty = cur.difficulty
+            difficulty = cur.difficulty,
+            language = cur.language
         )
         commitAndSave(fresh)
     }
@@ -318,6 +325,7 @@ class ProgressRepository(private val context: Context) {
         obj.put("soundEnabled", p.soundEnabled)
         obj.put("hapticsEnabled", p.hapticsEnabled)
         obj.put("difficulty", p.difficulty.name)
+        obj.put("language", p.language.name)
         return obj.toString()
     }
 
@@ -394,6 +402,8 @@ class ProgressRepository(private val context: Context) {
 
             val diffName = obj.optString("difficulty", GameDifficulty.CHUNIN.name)
             val diff = runCatching { GameDifficulty.valueOf(diffName) }.getOrDefault(GameDifficulty.CHUNIN)
+            val langName = obj.optString("language", AppLanguage.EN.name)
+            val lang = runCatching { AppLanguage.valueOf(langName) }.getOrDefault(AppLanguage.EN)
 
             PlayerProgress(
                 profileCreated = profileCreated,
@@ -419,7 +429,8 @@ class ProgressRepository(private val context: Context) {
                 totalWins = totalWins,
                 soundEnabled = obj.optBoolean("soundEnabled", true),
                 hapticsEnabled = obj.optBoolean("hapticsEnabled", true),
-                difficulty = diff
+                difficulty = diff,
+                language = lang
             )
         } catch (_: Exception) {
             PlayerProgress()

@@ -148,26 +148,57 @@ fun BattleArenaCanvas(
 
         // 3. Dodge Afterimages
         engine.afterImages.forEach { img ->
-            val alpha = (img.life / 0.3f).coerceIn(0f, 1f) * 0.48f
-            val sprite = graphics.spriteForCharacter(img.characterId, img.actionState)
-            if (sprite != null) {
-                val normScale = baseFighterH / sprite.height.coerceAtLeast(1)
-                drawSpriteFrame(
-                    bitmap = sprite,
-                    sx = img.x + worldOffsetX,
-                    sy = img.y + worldOffsetY,
-                    facingRight = img.facingRight,
-                    scaleFactor = normScale,
-                    alpha = alpha,
-                    tintColor = img.color,
-                    rotationDeg = 0f
-                )
+            val alpha = (img.life / 0.3f).coerceIn(0f, 1f) * 0.45f
+            val customSprite = graphics.customSpriteFor(img.characterId, img.actionState)
+            val isBundledSpriteChar = img.characterId == "kaelen" || img.characterId == "enemy_anbu"
+            if (customSprite != null || isBundledSpriteChar) {
+                val sprite = customSprite ?: graphics.spriteForCharacter(img.characterId, img.actionState)
+                if (sprite != null) {
+                    val comp = when (img.characterId) {
+                        "kaelen" -> 1.36f
+                        "enemy_anbu" -> 1.72f
+                        else -> 1f
+                    }
+                    val normScale = (baseFighterH / sprite.height.coerceAtLeast(1)) * comp
+                    drawSpriteFrame(
+                        bitmap = sprite,
+                        sx = img.x + worldOffsetX,
+                        sy = img.y + worldOffsetY,
+                        facingRight = img.facingRight,
+                        scaleFactor = normScale,
+                        alpha = alpha,
+                        tintColor = img.color,
+                        rotationDeg = 0f
+                    )
+                }
             } else {
-                val sMult = baseFighterH / 118f
-                drawCircle(
-                    color = img.color.copy(alpha = alpha),
-                    center = Offset(img.x + worldOffsetX, img.y + worldOffsetY - 64f * sMult),
-                    radius = 28f * sMult
+                val ghostFighter = FighterState(
+                    isPlayer = true,
+                    name = "",
+                    characterId = img.characterId,
+                    x = img.x,
+                    y = img.y,
+                    facingRight = img.facingRight,
+                    hp = 10f,
+                    maxHp = 10f,
+                    chakra = 0f,
+                    maxChakra = 10f,
+                    attack = 0f,
+                    defense = 0f,
+                    moveSpeed = 300f,
+                    bodyColor = img.color,
+                    accentColor = img.color,
+                    actionState = img.actionState,
+                    animTime = 0.3f - img.life,
+                    stateTimer = 0.08f,
+                    stateDuration = 0.25f
+                )
+                drawDetailedAnimeShinobi(
+                    f = ghostFighter,
+                    offsetX = worldOffsetX,
+                    offsetY = worldOffsetY,
+                    alpha = alpha,
+                    scaleMult = (baseFighterH / 118f) * 0.92f
                 )
             }
         }
@@ -473,12 +504,17 @@ private fun DrawScope.drawPlayableCharacter(
 ) {
     val targetH = if (f.isBoss) bossFighterH else baseFighterH
     val renderScale = targetH / 118f
-    val spriteBitmap = graphics.spriteForCharacter(f.characterId, f.actionState, abs(f.vx), f.moveSpeed)
-    if (spriteBitmap != null) {
-        val sx = f.x + offsetX
-        val sy = f.y + offsetY
-        val dir = if (f.facingRight) 1f else -1f
+    val customOverride = graphics.customSpriteFor(f.characterId, f.actionState)
+    val useBitmapSprite = customOverride != null || f.characterId == "kaelen" || f.characterId == "enemy_anbu"
+    val spriteBitmap = customOverride ?: if (useBitmapSprite) {
+        graphics.spriteForCharacter(f.characterId, f.actionState, abs(f.vx), f.moveSpeed)
+    } else null
 
+    val sx = f.x + offsetX
+    val sy = f.y + offsetY
+    val dir = if (f.facingRight) 1f else -1f
+
+    if (spriteBitmap != null) {
         drawGroundShadow(sx, offsetY, f.y, renderScale * 0.92f)
 
         if (f.isTransformed) {
@@ -489,7 +525,13 @@ private fun DrawScope.drawPlayableCharacter(
 
         val (scaleX, scaleY, bobY, rotDeg) = computeMotionTransform(f, dir)
         val tint = if (f.hitFlashTimer > 0f) Color.White else null
-        val normScale = targetH / spriteBitmap.height.coerceAtLeast(1)
+        val heightCompensation = when {
+            customOverride != null -> 1f
+            f.characterId == "kaelen" -> 1.36f
+            f.characterId == "enemy_anbu" -> 1.72f
+            else -> 1f
+        }
+        val normScale = (targetH / spriteBitmap.height.coerceAtLeast(1)) * heightCompensation
 
         drawSpriteFrame(
             bitmap = spriteBitmap,
@@ -513,6 +555,7 @@ private fun DrawScope.drawPlayableCharacter(
             alpha = (if (f.invulnTimer > 0f && f.actionState != FighterActionState.DODGE) 0.72f else 1f) * alpha,
             scaleMult = renderScale * 0.92f
         )
+        drawDefensiveOverlays(f, sx, sy, dir, renderScale * 0.92f)
     }
 }
 
@@ -530,31 +573,56 @@ private fun DrawScope.drawEnemyFighter(
     val targetH = if (f.isBoss) bossFighterH else baseFighterH
     val renderScale = targetH / 118f
 
-    val enemyBitmap = graphics.spriteForCharacter(f.characterId, f.actionState, abs(f.vx), f.moveSpeed)
-        ?: if (f.behaviorType == EnemyBehaviorType.ANBU_RUSHER) graphics.anbuSprites.spriteFor(f.actionState) else null
+    val customOverride = graphics.customSpriteFor(f.characterId, f.actionState)
+    val isAnbuOrKaelen = f.characterId == "enemy_anbu" || f.characterId == "kaelen"
 
-    if (enemyBitmap != null) {
-        drawGroundShadow(sx, offsetY, f.y, renderScale * (if (f.isBoss) 1.05f else 0.92f))
+    if (customOverride != null || isAnbuOrKaelen) {
+        val enemyBitmap = customOverride
+            ?: graphics.spriteForCharacter(f.characterId, f.actionState, abs(f.vx), f.moveSpeed)
+            ?: if (f.behaviorType == EnemyBehaviorType.ANBU_RUSHER) graphics.anbuSprites.spriteFor(f.actionState) else null
+        if (enemyBitmap != null) {
+            drawGroundShadow(sx, offsetY, f.y, renderScale * (if (f.isBoss) 1.05f else 0.92f))
+            if (f.bossPhase == 2) {
+                drawChakraAura(sx, sy, f.animTime, Color(0xFFFF0054), f.accentColor, renderScale * 1.0f)
+            } else if (f.actionState in setOf(FighterActionState.SPECIAL, FighterActionState.ULTIMATE)) {
+                drawChakraAura(sx, sy, f.animTime, f.bodyColor, f.accentColor, renderScale * 0.85f)
+            }
+            val (scaleX, scaleY, bobY, rotDeg) = computeMotionTransform(f, dir)
+            val tint = if (f.hitFlashTimer > 0f) Color.White else null
+            val heightCompensation = when {
+                customOverride != null -> 1f
+                f.characterId == "kaelen" -> 1.36f
+                else -> 1.72f
+            }
+            val normScale = (targetH / enemyBitmap.height.coerceAtLeast(1)) * heightCompensation
+
+            drawSpriteFrame(
+                bitmap = enemyBitmap,
+                sx = sx,
+                sy = sy + bobY,
+                facingRight = f.facingRight,
+                scaleFactor = normScale,
+                scaleXMult = scaleX,
+                scaleYMult = scaleY,
+                alpha = 1f,
+                tintColor = tint,
+                rotationDeg = rotDeg
+            )
+            drawDefensiveOverlays(f, sx, sy, dir, renderScale * (if (f.isBoss) 1.02f else 0.92f))
+            return
+        }
+    }
+
+    if (f.characterId != "enemy_anbu") {
         if (f.bossPhase == 2) {
             drawChakraAura(sx, sy, f.animTime, Color(0xFFFF0054), f.accentColor, renderScale * 1.0f)
-        } else if (f.actionState in setOf(FighterActionState.SPECIAL, FighterActionState.ULTIMATE)) {
-            drawChakraAura(sx, sy, f.animTime, f.bodyColor, f.accentColor, renderScale * 0.85f)
         }
-        val (scaleX, scaleY, bobY, rotDeg) = computeMotionTransform(f, dir)
-        val tint = if (f.hitFlashTimer > 0f) Color.White else null
-        val normScale = targetH / enemyBitmap.height.coerceAtLeast(1)
-
-        drawSpriteFrame(
-            bitmap = enemyBitmap,
-            sx = sx,
-            sy = sy + bobY,
-            facingRight = f.facingRight,
-            scaleFactor = normScale,
-            scaleXMult = scaleX,
-            scaleYMult = scaleY,
+        drawDetailedAnimeShinobi(
+            f = f,
+            offsetX = offsetX,
+            offsetY = offsetY,
             alpha = 1f,
-            tintColor = tint,
-            rotationDeg = rotDeg
+            scaleMult = renderScale * (if (f.isBoss) 0.95f else 0.92f)
         )
         drawDefensiveOverlays(f, sx, sy, dir, renderScale * (if (f.isBoss) 1.02f else 0.92f))
         return
