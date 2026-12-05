@@ -202,7 +202,7 @@ fun MainMenuScreen(
                 // LEFT: Player Character Showcase
                 Column(
                     modifier = Modifier
-                        .weight(1.05f)
+                        .weight(1.14f)
                         .fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -233,17 +233,17 @@ fun MainMenuScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .widthIn(max = 200.dp)
+                                .widthIn(max = 264.dp)
                                 .fillMaxHeight()
-                                .padding(horizontal = 6.dp),
+                                .padding(horizontal = 2.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             // Soft chakra ground aura
                             Canvas(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = 6.dp)
-                                    .size(width = 140.dp, height = 26.dp)
+                                    .padding(bottom = 2.dp)
+                                    .size(width = 176.dp, height = 30.dp)
                             ) {
                                 drawOval(
                                     brush = Brush.radialGradient(
@@ -256,10 +256,10 @@ fun MainMenuScreen(
                             }
 
                             val portraitModifier = Modifier
-                                .fillMaxHeight(0.92f)
+                                .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleY = 1f + breath * 0.025f
-                                    scaleX = 1f - breath * 0.008f
+                                    scaleY = 1.12f + breath * 0.028f
+                                    scaleX = 1.12f - breath * 0.008f
                                     translationY = (0.5f - breath) * 7f
                                 }
                                 .alpha(if (isUnlocked) 1f else 0.52f)
@@ -357,7 +357,7 @@ fun MainMenuScreen(
                         modifier = Modifier.testTag("displayed_character_subtitle")
                     )
 
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(3.dp))
 
                     if (isUnlocked) {
                         ShinobiButton(
@@ -367,7 +367,7 @@ fun MainMenuScreen(
                             primaryColor = if (isSelected) KemColors.ChakraPurple else Color(0xFFFF7A00),
                             modifier = Modifier
                                 .width(205.dp)
-                                .height(42.dp)
+                                .height(40.dp)
                                 .testTag("select_character_button")
                         )
                     } else {
@@ -377,7 +377,7 @@ fun MainMenuScreen(
                             border = BorderStroke(1.dp, KemColors.CrimsonRed.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .width(235.dp)
-                                .height(42.dp)
+                                .height(40.dp)
                                 .testTag("locked_character_badge")
                         ) {
                             Row(
@@ -410,7 +410,7 @@ fun MainMenuScreen(
                 // RIGHT: Primary Menu Navigation (ENTER BATTLE without any card/box, LOCAL MULTIPLAYER, SETTINGS)
                 Column(
                     modifier = Modifier
-                        .weight(0.95f)
+                        .weight(0.88f)
                         .fillMaxHeight()
                         .padding(end = 10.dp),
                     horizontalAlignment = Alignment.End,

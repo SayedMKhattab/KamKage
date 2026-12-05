@@ -38,7 +38,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
 
       # 3. Setup Android SDK
       - name: Set up Android SDK
@@ -98,7 +97,7 @@ jobs:
 
       # 7. Run unit tests
       - name: Run Robolectric unit and UI tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --refresh-dependencies
 
       # 8. Build Debug APK
       - name: Build Debug APK

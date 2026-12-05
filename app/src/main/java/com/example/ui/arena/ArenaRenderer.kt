@@ -142,12 +142,16 @@ fun BattleArenaCanvas(
             }
         }
 
+        // Compute responsive character render height so fighters look bold and crisp across phones & tablets
+        val baseFighterH = (h * 0.25f).coerceIn(158f, 270f)
+        val bossFighterH = (h * 0.295f).coerceIn(186f, 316f)
+
         // 3. Dodge Afterimages
         engine.afterImages.forEach { img ->
             val alpha = (img.life / 0.3f).coerceIn(0f, 1f) * 0.48f
             val sprite = graphics.spriteForCharacter(img.characterId, img.actionState)
             if (sprite != null) {
-                val normScale = 118f / sprite.height.coerceAtLeast(1)
+                val normScale = baseFighterH / sprite.height.coerceAtLeast(1)
                 drawSpriteFrame(
                     bitmap = sprite,
                     sx = img.x + worldOffsetX,
@@ -159,10 +163,11 @@ fun BattleArenaCanvas(
                     rotationDeg = 0f
                 )
             } else {
+                val sMult = baseFighterH / 118f
                 drawCircle(
                     color = img.color.copy(alpha = alpha),
-                    center = Offset(img.x + worldOffsetX, img.y + worldOffsetY - 64f),
-                    radius = 28f
+                    center = Offset(img.x + worldOffsetX, img.y + worldOffsetY - 64f * sMult),
+                    radius = 28f * sMult
                 )
             }
         }
@@ -188,19 +193,19 @@ fun BattleArenaCanvas(
                 actionState = FighterActionState.ATTACK_1,
                 animTime = clone.maxLife - clone.life
             )
-            drawPlayableCharacter(cloneFighter, graphics, worldOffsetX, worldOffsetY, alpha = 0.78f)
+            drawPlayableCharacter(cloneFighter, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH, alpha = 0.78f)
         }
 
         // 5. Fighters: Enemy/Opponent P2, Co-op Ally (if present), and Player 1
         if (engine.isPvpMode) {
-            drawPlayableCharacter(engine.enemy, graphics, worldOffsetX, worldOffsetY)
+            drawPlayableCharacter(engine.enemy, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
         } else {
-            drawEnemyFighter(engine.enemy, graphics, worldOffsetX, worldOffsetY)
+            drawEnemyFighter(engine.enemy, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
         }
         engine.ally?.let { allyFighter ->
-            drawPlayableCharacter(allyFighter, graphics, worldOffsetX, worldOffsetY)
+            drawPlayableCharacter(allyFighter, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
         }
-        drawPlayableCharacter(engine.player, graphics, worldOffsetX, worldOffsetY)
+        drawPlayableCharacter(engine.player, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
 
         // 6. Chakra Slash Arcs & Fire/Impact Slashes
         engine.slashArcs.forEach { arc ->
@@ -462,25 +467,28 @@ private fun DrawScope.drawPlayableCharacter(
     graphics: ArenaGraphicBundle,
     offsetX: Float,
     offsetY: Float,
+    baseFighterH: Float,
+    bossFighterH: Float,
     alpha: Float = 1f
 ) {
+    val targetH = if (f.isBoss) bossFighterH else baseFighterH
+    val renderScale = targetH / 118f
     val spriteBitmap = graphics.spriteForCharacter(f.characterId, f.actionState, abs(f.vx), f.moveSpeed)
     if (spriteBitmap != null) {
         val sx = f.x + offsetX
         val sy = f.y + offsetY
         val dir = if (f.facingRight) 1f else -1f
 
-        drawGroundShadow(sx, offsetY, f.y, 1.0f)
+        drawGroundShadow(sx, offsetY, f.y, renderScale * 0.92f)
 
         if (f.isTransformed) {
-            drawChakraAura(sx, sy, f.animTime, f.accentColor, f.bodyColor, 1.05f)
+            drawChakraAura(sx, sy, f.animTime, f.accentColor, f.bodyColor, renderScale * 0.95f)
         } else if (f.actionState in setOf(FighterActionState.SPECIAL, FighterActionState.TECHNIQUE, FighterActionState.ULTIMATE)) {
-            drawChakraAura(sx, sy, f.animTime, f.bodyColor, Color(0xFFFFD166), 0.95f)
+            drawChakraAura(sx, sy, f.animTime, f.bodyColor, Color(0xFFFFD166), renderScale * 0.88f)
         }
 
         val (scaleX, scaleY, bobY, rotDeg) = computeMotionTransform(f, dir)
         val tint = if (f.hitFlashTimer > 0f) Color.White else null
-        val targetH = if (f.isBoss) 136f else 118f
         val normScale = targetH / spriteBitmap.height.coerceAtLeast(1)
 
         drawSpriteFrame(
@@ -496,13 +504,14 @@ private fun DrawScope.drawPlayableCharacter(
             rotationDeg = rotDeg
         )
 
-        drawDefensiveOverlays(f, sx, sy, dir, 1.0f)
+        drawDefensiveOverlays(f, sx, sy, dir, renderScale * 0.92f)
     } else {
         drawDetailedAnimeShinobi(
             f = f,
             offsetX = offsetX,
             offsetY = offsetY,
-            alpha = (if (f.invulnTimer > 0f && f.actionState != FighterActionState.DODGE) 0.72f else 1f) * alpha
+            alpha = (if (f.invulnTimer > 0f && f.actionState != FighterActionState.DODGE) 0.72f else 1f) * alpha,
+            scaleMult = renderScale * 0.92f
         )
     }
 }
@@ -511,25 +520,28 @@ private fun DrawScope.drawEnemyFighter(
     f: FighterState,
     graphics: ArenaGraphicBundle,
     offsetX: Float,
-    offsetY: Float
+    offsetY: Float,
+    baseFighterH: Float,
+    bossFighterH: Float
 ) {
     val sx = f.x + offsetX
     val sy = f.y + offsetY
     val dir = if (f.facingRight) 1f else -1f
+    val targetH = if (f.isBoss) bossFighterH else baseFighterH
+    val renderScale = targetH / 118f
 
     val enemyBitmap = graphics.spriteForCharacter(f.characterId, f.actionState, abs(f.vx), f.moveSpeed)
         ?: if (f.behaviorType == EnemyBehaviorType.ANBU_RUSHER) graphics.anbuSprites.spriteFor(f.actionState) else null
 
     if (enemyBitmap != null) {
-        drawGroundShadow(sx, offsetY, f.y, if (f.isBoss) 1.15f else 1.0f)
+        drawGroundShadow(sx, offsetY, f.y, renderScale * (if (f.isBoss) 1.05f else 0.92f))
         if (f.bossPhase == 2) {
-            drawChakraAura(sx, sy, f.animTime, Color(0xFFFF0054), f.accentColor, 1.1f)
+            drawChakraAura(sx, sy, f.animTime, Color(0xFFFF0054), f.accentColor, renderScale * 1.0f)
         } else if (f.actionState in setOf(FighterActionState.SPECIAL, FighterActionState.ULTIMATE)) {
-            drawChakraAura(sx, sy, f.animTime, f.bodyColor, f.accentColor, 0.9f)
+            drawChakraAura(sx, sy, f.animTime, f.bodyColor, f.accentColor, renderScale * 0.85f)
         }
         val (scaleX, scaleY, bobY, rotDeg) = computeMotionTransform(f, dir)
         val tint = if (f.hitFlashTimer > 0f) Color.White else null
-        val targetH = if (f.isBoss) 138f else 118f
         val normScale = targetH / enemyBitmap.height.coerceAtLeast(1)
 
         drawSpriteFrame(
@@ -544,11 +556,11 @@ private fun DrawScope.drawEnemyFighter(
             tintColor = tint,
             rotationDeg = rotDeg
         )
-        drawDefensiveOverlays(f, sx, sy, dir, if (f.isBoss) 1.12f else 1.0f)
+        drawDefensiveOverlays(f, sx, sy, dir, renderScale * (if (f.isBoss) 1.02f else 0.92f))
         return
     }
 
-    drawProceduralNinja(f, offsetX, offsetY)
+    drawProceduralNinja(f, offsetX, offsetY, renderScale)
 }
 
 private fun computeMotionTransform(f: FighterState, dir: Float): MotionTransform {
@@ -738,12 +750,13 @@ private fun DrawScope.drawLightningBolt(
 private fun DrawScope.drawProceduralNinja(
     f: FighterState,
     offsetX: Float,
-    offsetY: Float
+    offsetY: Float,
+    baseScale: Float = 1.0f
 ) {
     val sx = f.x + offsetX
     val sy = f.y + offsetY
     val dir = if (f.facingRight) 1f else -1f
-    val scale = if (f.isBoss) 1.24f else 1.0f
+    val scale = (if (f.isBoss) 1.12f else 0.95f) * baseScale
 
     drawGroundShadow(sx, offsetY, f.y, scale)
 

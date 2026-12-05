@@ -156,7 +156,7 @@ fun CharacterSelectionScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(13.dp),
+                                .padding(10.dp),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
@@ -164,16 +164,25 @@ fun CharacterSelectionScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(width = 84.dp, height = 96.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF14101D))
+                                            .border(
+                                                1.5.dp,
+                                                if (isUnlocked) hero.chakraColor else Color.Gray,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                    ) {
                                         Image(
                                             painter = painterResource(id = portraitResIdFor(hero.id)),
                                             contentDescription = hero.name,
-                                            contentScale = ContentScale.Crop,
+                                            contentScale = ContentScale.Fit,
                                             modifier = Modifier
-                                                .size(52.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(0xFF14101D))
-                                                .border(1.5.dp, if (isUnlocked) hero.chakraColor else Color.Gray, CircleShape)
+                                                .fillMaxSize()
+                                                .padding(2.dp)
                                                 .alpha(if (isUnlocked) 1f else 0.45f)
                                         )
                                         if (!isUnlocked) {
@@ -181,17 +190,17 @@ fun CharacterSelectionScreen(
                                                 imageVector = Icons.Rounded.Lock,
                                                 contentDescription = "Locked",
                                                 tint = KemColors.GoldCoin,
-                                                modifier = Modifier.size(22.dp)
+                                                modifier = Modifier.size(26.dp)
                                             )
                                         }
                                     }
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = hero.name,
                                             color = KemColors.TextPrimary,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 15.sp,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
@@ -199,22 +208,22 @@ fun CharacterSelectionScreen(
                                             color = if (isUnlocked) hero.chakraColor else KemColors.GoldCoin,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 11.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = hero.clanStyle,
+                                            color = KemColors.GoldCoin,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
 
-                                Spacer(Modifier.height(7.dp))
-                                Text(
-                                    text = hero.clanStyle,
-                                    color = KemColors.GoldCoin,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(5.dp))
                                 Text(
                                     text = "Special: ${hero.abilities.specialName}",
                                     color = KemColors.TextPrimary,
@@ -230,7 +239,7 @@ fun CharacterSelectionScreen(
                                     color = KemColors.NeonViolet,
                                     fontSize = 10.sp
                                 )
-                                Spacer(Modifier.height(5.dp))
+                                Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = "HP ${hero.baseHp} • CK ${hero.baseChakra} • ATK ${hero.baseAttack} • SPD ${hero.baseSpeed}",
                                     color = KemColors.TextSecondary,
