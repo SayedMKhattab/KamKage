@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppLanguage
 import com.example.data.BattleRewardSummary
@@ -33,6 +37,7 @@ import com.example.data.calculateBattleStarRating
 import com.example.engine.CombatEngine
 import com.example.engine.CombatInputState
 import com.example.engine.FighterActionState
+import com.example.multiplayer.ConnectionStatus
 import com.example.multiplayer.InputEdgeTracker
 import com.example.multiplayer.LobbySyncState
 import com.example.multiplayer.MpPacket
@@ -40,6 +45,7 @@ import com.example.multiplayer.MpPacketCodec
 import com.example.multiplayer.MultiplayerBattleCoordinator
 import com.example.multiplayer.MultiplayerMode
 import com.example.multiplayer.MultiplayerRole
+import com.example.multiplayer.WifiDirectManager
 import com.example.ui.GameScreen
 import com.example.ui.GearScreenMode
 import com.example.ui.arena.ArenaGraphicBundle
@@ -48,6 +54,7 @@ import com.example.ui.arena.rememberArenaGraphicBundle
 import com.example.ui.screens.BattleArenaScreen
 import com.example.ui.screens.CharacterCreationScreen
 import com.example.ui.screens.CharacterSelectionScreen
+import com.example.ui.screens.LocalMultiplayerScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.RewardsScreen
 import com.example.ui.screens.StageSelectionScreen
@@ -717,7 +724,92 @@ class ExampleRobolectricTest {
                 val sprite = bundle.spriteForCharacter(hero.id, state, moveSpeedAbs = 250f, maxMoveSpeed = 300f)
                 assertNotNull("Combat sprite for ${hero.id} in $state must not be null", sprite)
                 assertTrue("Sprite for ${hero.id} should have valid size", sprite!!.width > 0 && sprite.height > 0)
+                if (hero.id != "kaelen") {
+                    assertTrue("HD combat sprite for ${hero.id} ($state) must have height >= 200 (got ${sprite.height})", sprite.height >= 200)
+                }
             }
         }
+    }
+
+    @Test
+    fun `multiplayer lobby keeps ready, start battle, and leave visible on compact landscape phone for host and client`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val wifiMgr = WifiDirectManager(context)
+        val arabicProgress = PlayerProgress(
+            profileCreated = true,
+            playerName = "ناروتو",
+            playerAge = 15,
+            language = AppLanguage.AR
+        )
+        var startTriggered = false
+
+        wifiMgr.setStateForTesting(
+            role = MultiplayerRole.HOST,
+            status = ConnectionStatus.CONNECTED_LOBBY,
+            lobby = LobbySyncState(
+                mode = MultiplayerMode.PVP_1V1,
+                hostCharId = "naruto",
+                clientCharId = "naruto",
+                hostReady = false,
+                clientReady = true,
+                matchStarted = false
+            )
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                KemKageTheme {
+                    Box(modifier = Modifier.size(width = 720.dp, height = 340.dp)) {
+                        LocalMultiplayerScreen(
+                            progress = arabicProgress,
+                            wifiDirectManager = wifiMgr,
+                            onStartMultiplayerBattle = { startTriggered = true },
+                            onBack = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val readyBoundsHost = composeRule.onNodeWithTag("lobby_ready_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val startBoundsHost = composeRule.onNodeWithTag("lobby_start_battle_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("lobby_leave_button").assertIsDisplayed()
+        assertTrue("Host Ready button bottom (${readyBoundsHost.bottom}) must stay inside 340dp viewport", readyBoundsHost.bottom <= 340.dp)
+        assertTrue("Host Start Battle bottom (${startBoundsHost.bottom}) must stay inside 340dp viewport", startBoundsHost.bottom <= 340.dp)
+
+        // Start Battle starts disabled until Host marks ready (Client is already ready)
+        composeRule.onNodeWithTag("lobby_start_battle_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("lobby_ready_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(wifiMgr.lobbyState.value.hostReady)
+        composeRule.onNodeWithTag("lobby_start_battle_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Host Start Battle click should launch battle", startTriggered)
+
+        // Verify RECONNECTING keeps lobby panel intact with weak-signal banner instead of dropping to peer discovery
+        wifiMgr.setStateForTesting(
+            role = MultiplayerRole.CLIENT,
+            status = ConnectionStatus.RECONNECTING,
+            lobby = LobbySyncState(
+                mode = MultiplayerMode.PVP_1V1,
+                hostCharId = "naruto",
+                clientCharId = "sasuke",
+                hostReady = true,
+                clientReady = false,
+                matchStarted = false
+            )
+        )
+        composeRule.waitForIdle()
+        val readyBoundsClient = composeRule.onNodeWithTag("lobby_ready_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("lobby_start_battle_button").assertDoesNotExist()
+        composeRule.onNodeWithText("الشبكة ضعيفة — جاري إعادة الاتصال...").assertIsDisplayed()
+        assertTrue("Client Ready button bottom (${readyBoundsClient.bottom}) must stay inside 340dp viewport", readyBoundsClient.bottom <= 340.dp)
+
+        composeRule.onNodeWithTag("lobby_ready_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Client Ready button click should mark client ready", wifiMgr.lobbyState.value.clientReady)
+
+        wifiMgr.dispose()
     }
 }

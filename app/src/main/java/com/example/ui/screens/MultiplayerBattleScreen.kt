@@ -198,7 +198,26 @@ fun MultiplayerBattleScreen(
                     }
                 }
 
-                if (outcomeTitle == null && status != ConnectionStatus.DISCONNECTED) {
+                if (status == ConnectionStatus.RECONNECTING) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xCC1B1228),
+                        border = BorderStroke(1.dp, KemColors.GoldCoin),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 64.dp)
+                    ) {
+                        Text(
+                            text = strings.reconnectingBanner,
+                            color = KemColors.GoldCoin,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                if (outcomeTitle == null && status != ConnectionStatus.DISCONNECTED && status != ConnectionStatus.ERROR) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

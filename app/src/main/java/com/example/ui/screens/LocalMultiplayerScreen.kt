@@ -6,7 +6,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,18 +16,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Refresh
@@ -46,10 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,10 +72,8 @@ import com.example.multiplayer.ConnectionStatus
 import com.example.multiplayer.MultiplayerMode
 import com.example.multiplayer.MultiplayerRole
 import com.example.multiplayer.WifiDirectManager
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import com.example.ui.GameStrings
+import com.example.ui.arena.portraitResIdFor
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.ShinobiButton
 import com.example.ui.components.VillageBackdrop
@@ -124,6 +133,9 @@ fun LocalMultiplayerScreen(
         }
     }
 
+    val inConnectedLobby = (status == ConnectionStatus.CONNECTED_LOBBY || status == ConnectionStatus.RECONNECTING) &&
+        role != MultiplayerRole.NONE
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         VillageBackdrop(scrimAlpha = 0.62f) {
             Column(
@@ -143,15 +155,16 @@ fun LocalMultiplayerScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Left column: Mode Selection + Host/Join Actions + Connection Status
+                    // Left column: Mode Selection + Host/Join Actions + Connection Status (scrollable on compact phones)
                     Column(
                         modifier = Modifier
-                            .weight(1.05f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .weight(1.0f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (!hasPermission) {
                             Surface(
@@ -159,17 +172,17 @@ fun LocalMultiplayerScreen(
                                 color = Color(0xCC2C0F1D),
                                 border = BorderStroke(1.5.dp, KemColors.CrimsonRed)
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
                                         text = strings.wifiPermNeededTitle,
                                         color = KemColors.GoldCoin,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 13.sp
+                                        fontSize = 12.sp
                                     )
                                     Text(
                                         text = strings.wifiPermNeededDesc,
                                         color = KemColors.TextSecondary,
-                                        fontSize = 11.sp
+                                        fontSize = 10.sp
                                     )
                                     ShinobiButton(
                                         text = strings.grantWifiPermBtn,
@@ -186,21 +199,23 @@ fun LocalMultiplayerScreen(
                             color = KemColors.CardSurface.copy(alpha = 0.94f),
                             border = BorderStroke(1.dp, KemColors.CardBorder)
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     text = strings.gameModeHeader,
                                     color = KemColors.NeonViolet,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 11.sp,
-                                    letterSpacing = 1.sp
+                                    letterSpacing = 0.8.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     MultiplayerMode.entries.forEach { mode ->
-                                        val active = (if (role == MultiplayerRole.CLIENT && status == ConnectionStatus.CONNECTED_LOBBY) lobby.mode else selectedMode) == mode
+                                        val active = (if (role == MultiplayerRole.CLIENT && inConnectedLobby) lobby.mode else selectedMode) == mode
                                         Surface(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clickable(enabled = role != MultiplayerRole.CLIENT || status != ConnectionStatus.CONNECTED_LOBBY) {
+                                                .clickable(enabled = role != MultiplayerRole.CLIENT || !inConnectedLobby) {
                                                     selectedMode = mode
                                                     if (role == MultiplayerRole.HOST) {
                                                         wifiDirectManager.updateLocalLobbySelection(mode = mode)
@@ -210,18 +225,22 @@ fun LocalMultiplayerScreen(
                                             color = if (active) KemColors.CrimsonRed.copy(alpha = 0.25f) else Color(0xFF151022),
                                             border = BorderStroke(1.5.dp, if (active) KemColors.CrimsonRed else KemColors.CardBorder)
                                         ) {
-                                            Column(modifier = Modifier.padding(9.dp)) {
+                                            Column(modifier = Modifier.padding(8.dp)) {
                                                 Text(
                                                     text = GameStrings.mpModeLabel(mode, lang),
                                                     color = if (active) Color.White else KemColors.TextSecondary,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.sp
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
                                                     text = GameStrings.mpModeSubtitle(mode, lang),
                                                     color = KemColors.TextSecondary,
                                                     fontSize = 10.sp,
-                                                    lineHeight = 13.sp
+                                                    lineHeight = 13.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
@@ -231,7 +250,7 @@ fun LocalMultiplayerScreen(
                         }
 
                         // Host & Join Controls
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ShinobiButton(
                                 text = strings.hostCreateBtn,
                                 onClick = {
@@ -262,37 +281,44 @@ fun LocalMultiplayerScreen(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = KemColors.CardSurface.copy(alpha = 0.94f),
-                            border = BorderStroke(1.dp, KemColors.ChakraCyan.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth().weight(1f)
+                            border = BorderStroke(
+                                1.dp,
+                                if (status == ConnectionStatus.RECONNECTING) KemColors.GoldCoin.copy(alpha = 0.7f)
+                                else KemColors.ChakraCyan.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 84.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (role == MultiplayerRole.HOST) Icons.Rounded.WifiTethering else Icons.Rounded.Wifi,
-                                            contentDescription = "Wi-Fi Direct Status",
-                                            tint = KemColors.ChakraCyan
-                                        )
-                                        Text(
-                                            text = "${GameStrings.connectionStatusLabel(status, lang)} • ${strings.devicePrefix}: $deviceName",
-                                            color = KemColors.TextPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp
-                                        )
-                                    }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (role == MultiplayerRole.HOST) Icons.Rounded.WifiTethering else Icons.Rounded.Wifi,
+                                        contentDescription = "Wi-Fi Direct Status",
+                                        tint = if (status == ConnectionStatus.RECONNECTING) KemColors.GoldCoin else KemColors.ChakraCyan
+                                    )
                                     Text(
-                                        text = statusDetail,
-                                        color = KemColors.GoldCoin,
-                                        fontSize = 11.sp
+                                        text = "${GameStrings.connectionStatusLabel(status, lang)} • ${strings.devicePrefix}: $deviceName",
+                                        color = KemColors.TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-
+                                Text(
+                                    text = statusDetail,
+                                    color = KemColors.GoldCoin,
+                                    fontSize = 11.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     text = strings.wifiOfflineNote,
                                     color = KemColors.TextSecondary,
@@ -308,13 +334,14 @@ fun LocalMultiplayerScreen(
                         color = KemColors.CardSurface.copy(alpha = 0.95f),
                         border = BorderStroke(1.5.dp, KemColors.ChakraPurple.copy(alpha = 0.6f)),
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.05f)
                             .fillMaxHeight()
                     ) {
-                        if (status == ConnectionStatus.CONNECTED_LOBBY) {
+                        if (inConnectedLobby) {
                             ConnectedRoomLobbyPanel(
                                 language = lang,
                                 role = role,
+                                isReconnecting = status == ConnectionStatus.RECONNECTING,
                                 lobbyHostCharId = lobby.hostCharId,
                                 lobbyClientCharId = lobby.clientCharId,
                                 hostReady = lobby.hostReady,
@@ -337,7 +364,7 @@ fun LocalMultiplayerScreen(
                             )
                         } else {
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(14.dp),
+                                modifier = Modifier.fillMaxSize().padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
@@ -355,12 +382,14 @@ fun LocalMultiplayerScreen(
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = Color(0xFF201834),
-                                            modifier = Modifier.clickable {
-                                                if (hasPermission) wifiDirectManager.startRoomSearch(selectedMode, selectedCharId)
-                                            }
+                                            modifier = Modifier
+                                                .testTag("scan_rooms_button")
+                                                .clickable {
+                                                    if (hasPermission) wifiDirectManager.startRoomSearch(selectedMode, selectedCharId)
+                                                }
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
@@ -425,9 +454,10 @@ fun LocalMultiplayerScreen(
 }
 
 @Composable
-private fun ConnectedRoomLobbyPanel(
+internal fun ConnectedRoomLobbyPanel(
     language: AppLanguage,
     role: MultiplayerRole,
+    isReconnecting: Boolean = false,
     lobbyHostCharId: String,
     lobbyClientCharId: String,
     hostReady: Boolean,
@@ -444,16 +474,51 @@ private fun ConnectedRoomLobbyPanel(
     val clientHero = CharacterCatalog.getById(lobbyClientCharId)
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "${strings.connectedPrefix} • ${GameStrings.mpModeLabel(mode, language).uppercase()}",
-                color = KemColors.GoldCoin,
-                fontWeight = FontWeight.Black,
-                fontSize = 13.sp
-            )
+        // Scrollable body so compact phones never push bottom Ready/Start buttons off-screen
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${strings.connectedPrefix} • ${GameStrings.mpModeLabel(mode, language).uppercase()}",
+                    color = KemColors.GoldCoin,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isReconnecting) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xCC5C3A08),
+                        border = BorderStroke(1.dp, KemColors.GoldCoin)
+                    ) {
+                        Text(
+                            text = strings.reconnectingBanner,
+                            color = KemColors.GoldCoin,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 PlayerReadyCard(
@@ -474,35 +539,50 @@ private fun ConnectedRoomLobbyPanel(
                 )
             }
 
-            Text(strings.selectFighterLabel, color = KemColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = strings.selectFighterLabel,
+                color = KemColors.TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = PaddingValues(vertical = 2.dp)
             ) {
                 items(CharacterCatalog.playableCharacters, key = { it.id }) { hero ->
                     val chosen = hero.id == localCharId
+                    val fullName = GameStrings.heroName(hero, language)
                     Surface(
-                        modifier = Modifier.clickable { onSelectChar(hero.id) },
+                        modifier = Modifier
+                            .width(64.dp)
+                            .testTag("lobby_char_${hero.id}")
+                            .clickable { onSelectChar(hero.id) },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (chosen) hero.primaryColor.copy(alpha = 0.3f) else Color(0xFF171226),
+                        color = if (chosen) hero.primaryColor.copy(alpha = 0.28f) else Color(0xFF171226),
                         border = BorderStroke(1.5.dp, if (chosen) hero.primaryColor else KemColors.CardBorder)
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(
+                            Image(
+                                painter = painterResource(id = portraitResIdFor(hero.id)),
+                                contentDescription = fullName,
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(hero.primaryColor)
+                                    .border(1.dp, hero.primaryColor, CircleShape)
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                GameStrings.heroName(hero, language).substringBefore(" "),
+                                text = fullName.substringBefore(" "),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -510,27 +590,40 @@ private fun ConnectedRoomLobbyPanel(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        // Pinned action bar: always visible and >= 48dp touch targets on every landscape screen
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             val localReady = if (role == MultiplayerRole.HOST) hostReady else clientReady
             ShinobiButton(
                 text = if (localReady) strings.readyCheckBtn else strings.readyUpBtn,
                 onClick = onToggleReady,
                 primaryColor = if (localReady) Color(0xFF2B9348) else KemColors.ChakraPurple,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("lobby_ready_button")
             )
             if (role == MultiplayerRole.HOST) {
                 ShinobiButton(
                     text = strings.startBattleBtn,
                     onClick = onStartMatch,
-                    enabled = hostReady && clientReady,
-                    modifier = Modifier.weight(1f)
+                    enabled = hostReady && clientReady && !isReconnecting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("lobby_start_battle_button")
                 )
             }
             ShinobiButton(
                 text = strings.leaveBtn,
                 onClick = onLeaveRoom,
                 primaryColor = Color(0xFF433854),
-                modifier = Modifier.width(86.dp)
+                modifier = Modifier
+                    .width(86.dp)
+                    .heightIn(min = 48.dp)
+                    .testTag("lobby_leave_button")
             )
         }
     }
@@ -551,14 +644,33 @@ private fun PlayerReadyCard(
         color = Color(0xFF171226),
         border = BorderStroke(1.dp, if (ready) Color(0xFF52B788) else accent.copy(alpha = 0.5f))
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(title, color = KemColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text(heroName, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                color = KemColors.TextSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = heroName,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = readyText,
                 color = if (ready) Color(0xFF52B788) else KemColors.GoldCoin,
                 fontWeight = FontWeight.Black,
-                fontSize = 10.sp
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

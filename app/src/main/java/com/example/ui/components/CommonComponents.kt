@@ -171,7 +171,7 @@ fun ShinobiButton(
                 shape = RoundedCornerShape(10.dp)
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -179,7 +179,10 @@ fun ShinobiButton(
             color = if (enabled) Color.White else Color.Gray,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 12.sp,
-            letterSpacing = 1.sp
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }

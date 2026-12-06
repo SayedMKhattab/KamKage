@@ -182,7 +182,8 @@ data class AppStrings(
     val readyBadge: String,
     val selectingBadge: String,
     val connectionLostTitle: String,
-    val returnLobbyBtn: String
+    val returnLobbyBtn: String,
+    val reconnectingBanner: String
 )
 
 object GameStrings {
@@ -349,7 +350,8 @@ object GameStrings {
         readyBadge = "READY",
         selectingBadge = "SELECTING...",
         connectionLostTitle = "CONNECTION LOST",
-        returnLobbyBtn = "Return to Local Lobby"
+        returnLobbyBtn = "Return to Local Lobby",
+        reconnectingBanner = "Signal weak — reconnecting..."
     )
 
     private val AR = AppStrings(
@@ -507,15 +509,16 @@ object GameStrings {
         connectedPrefix = "متصل",
         p1HostLabel = "اللاعب 1 (المضيف)",
         p2ChallengerLabel = "اللاعب 2 (المتحدي)",
-        selectFighterLabel = "اختر مقاتلك:",
+        selectFighterLabel = "اختر مقاتلك",
         readyCheckBtn = "جاهز ✓",
         readyUpBtn = "استعداد",
         startBattleBtn = "ابدأ القتال",
         leaveBtn = "مغادرة",
         readyBadge = "جاهز",
-        selectingBadge = "يختار...",
+        selectingBadge = "يختار الآن",
         connectionLostTitle = "انقطع الاتصال",
-        returnLobbyBtn = "العودة للغرفة"
+        returnLobbyBtn = "العودة للغرفة",
+        reconnectingBanner = "الشبكة ضعيفة — جاري إعادة الاتصال..."
     )
 
     fun forLanguage(lang: AppLanguage): AppStrings = when (lang) {

@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -490,7 +491,7 @@ private fun spriteHeightCompensation(characterId: String, isCustom: Boolean): Fl
     isCustom -> 1.0f
     characterId == "kaelen" -> 1.36f
     characterId == "enemy_anbu" -> 1.72f
-    else -> 1.14f
+    else -> 1.08f
 }
 
 private fun DrawScope.drawPlayableCharacter(
@@ -674,7 +675,7 @@ private fun DrawScope.drawSpriteFrame(
     val drawH = bitmap.height * scaleFactor
     val flipX = if (facingRight) 1f else -1f
     val dstLeft = (sx - drawW * 0.5f).roundToInt()
-    val dstTop = (sy - drawH + 8f).roundToInt()
+    val dstTop = (sy - drawH + 4f).roundToInt()
 
     withTransform({
         scale(
@@ -693,7 +694,8 @@ private fun DrawScope.drawSpriteFrame(
             dstOffset = IntOffset(dstLeft, dstTop),
             dstSize = IntSize(drawW.roundToInt(), drawH.roundToInt()),
             alpha = alpha,
-            colorFilter = tintColor?.let { ColorFilter.tint(it, BlendMode.SrcAtop) }
+            colorFilter = tintColor?.let { ColorFilter.tint(it, BlendMode.SrcAtop) },
+            filterQuality = FilterQuality.High
         )
     }
 }
