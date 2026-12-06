@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import com.example.audio.SoundManager
 import com.example.data.AppLanguage
 import com.example.data.BattleRewardSummary
+import com.example.data.BijuuBeast
 import com.example.data.CharacterCatalog
 import com.example.data.CustomSpriteRepository
 import com.example.data.EquipmentItem
@@ -15,6 +16,7 @@ import com.example.data.SkillNode
 import com.example.data.StageCatalog
 import com.example.data.StageConfig
 import com.example.engine.CombatEngine
+import com.example.engine.SquadCompanionSpec
 import com.example.multiplayer.MultiplayerBattleCoordinator
 import com.example.multiplayer.WifiDirectManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +38,7 @@ sealed class GameScreen {
     data class BattleArena(val stage: StageConfig) : GameScreen()
     data class Rewards(val summary: BattleRewardSummary) : GameScreen()
     data object Settings : GameScreen()
+    data object SquadAndBijuu : GameScreen()
     data object LocalMultiplayer : GameScreen()
     data object MultiplayerBattle : GameScreen()
 }
@@ -93,15 +96,42 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         return ok
     }
 
+    fun assignSquadMember(slotIndex: Int, characterId: String?): Boolean {
+        val ok = repository.assignSquadMember(slotIndex, characterId)
+        if (ok) soundManager.playUiClick()
+        return ok
+    }
+
+    fun buyAndAssignBijuu(beast: BijuuBeast, characterId: String): Boolean {
+        val ok = repository.buyAndAssignBijuu(beast, characterId)
+        if (ok) soundManager.playSpecial() else soundManager.playUiClick()
+        return ok
+    }
+
+    fun unequipBijuu(characterId: String): Boolean {
+        val ok = repository.assignBijuuToCharacter(characterId, null)
+        if (ok) soundManager.playUiClick()
+        return ok
+    }
+
     fun createCombatEngine(stage: StageConfig): CombatEngine {
         val cur = progress.value
         syncAudioSettings(cur)
+        val specs = cur.activeSquadCharacterIds().map { allyId ->
+            SquadCompanionSpec(
+                character = CharacterCatalog.getById(allyId),
+                stats = cur.computeStats(allyId),
+                bijuu = cur.bijuuForCharacter(allyId)
+            )
+        }
         return CombatEngine(
             stage = stage,
             playerCharacter = CharacterCatalog.getById(cur.selectedCharacterId),
-            stats = cur.computeStats(),
+            stats = cur.computeStats(cur.selectedCharacterId),
             difficulty = cur.difficulty,
-            soundManager = soundManager
+            soundManager = soundManager,
+            squadCompanions = specs,
+            playerBijuu = cur.bijuuForCharacter(cur.selectedCharacterId)
         )
     }
 

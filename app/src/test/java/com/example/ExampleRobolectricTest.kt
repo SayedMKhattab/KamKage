@@ -13,17 +13,20 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppLanguage
 import com.example.data.BattleRewardSummary
+import com.example.data.BijuuCatalog
 import com.example.data.CharacterCatalog
 import com.example.data.CustomSpriteRepository
 import com.example.data.EquipmentCatalog
@@ -32,11 +35,13 @@ import com.example.data.PlayerProgress
 import com.example.data.ProgressRepository
 import com.example.data.SkillTreeCatalog
 import com.example.data.SpriteAnimSlot
+import com.example.data.SquadRules
 import com.example.data.StageCatalog
 import com.example.data.calculateBattleStarRating
 import com.example.engine.CombatEngine
 import com.example.engine.CombatInputState
 import com.example.engine.FighterActionState
+import com.example.engine.SquadCompanionSpec
 import com.example.multiplayer.ConnectionStatus
 import com.example.multiplayer.InputEdgeTracker
 import com.example.multiplayer.LobbySyncState
@@ -57,6 +62,7 @@ import com.example.ui.screens.CharacterSelectionScreen
 import com.example.ui.screens.LocalMultiplayerScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.RewardsScreen
+import com.example.ui.screens.SquadAndBijuuScreen
 import com.example.ui.screens.StageSelectionScreen
 import com.example.ui.theme.KemKageTheme
 import kotlinx.coroutines.runBlocking
@@ -244,20 +250,29 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("gear_upgrade_menu_button").performClick()
         assertEquals(GameScreen.CharacterStatus(GearScreenMode.UPGRADE), navigatedTo)
 
+        composeRule.onNodeWithTag("squad_bijuu_menu_button").performClick()
+        assertEquals(GameScreen.SquadAndBijuu, navigatedTo)
+
         composeRule.onNodeWithTag("store_menu_button").performClick()
         assertEquals(GameScreen.CharacterStatus(GearScreenMode.STORE), navigatedTo)
     }
 
     @Test
-    fun `scenario 6 7 8 and 10 10-stage progression unlocks sequentially allows replay and preserves save`() {
+    fun `scenario 6 7 8 and 10 500-stage progression with 1v1 to 1v5 unlocks sequentially and preserves save`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = ProgressRepository(context)
         runBlocking {
             repo.persistNow(PlayerProgress(profileCreated = true, playerName = "KonohaHero", playerAge = 15))
         }
 
-        assertEquals(10, StageCatalog.stages.size)
-        assertEquals(listOf(5, 10), StageCatalog.stages.filter { it.enemy.isBoss }.map { it.stageNumber })
+        assertEquals(500, StageCatalog.stages.size)
+        assertEquals(listOf(5, 10), StageCatalog.stages.take(10).filter { it.enemy.isBoss }.map { it.stageNumber })
+        assertEquals(1, StageCatalog.stages[0].enemyCount)    // Stage 1: 1v1
+        assertEquals(2, StageCatalog.stages[10].enemyCount)   // Stage 11: 1v2
+        assertEquals(3, StageCatalog.stages[40].enemyCount)   // Stage 41: 1v3
+        assertEquals(4, StageCatalog.stages[100].enemyCount)  // Stage 101: 1v4
+        assertEquals(5, StageCatalog.stages[220].enemyCount)  // Stage 221: 1v5
+        assertEquals(5, StageCatalog.stages[499].enemyCount)  // Stage 500: 1v5
         assertEquals(0, repo.progress.value.highestUnlockedStageIndex)
 
         // Stage 1 win unlocks Stage 2 and Kaelen
@@ -268,22 +283,22 @@ class ExampleRobolectricTest {
         assertEquals(1, repo.progress.value.highestUnlockedStageIndex)
         assertTrue("kaelen" in repo.progress.value.unlockedCharacterIds)
 
-        // Unlock remaining stages 2..10 sequentially
+        // Unlock remaining starter stages 2..10 sequentially -> also unlocks Stage 11 (1v2)!
         for (i in 1..8) {
             repo.recordBattleOutcome(StageCatalog.stages[i], victory = true, maxCombo = 4, remainingHp = 100f, maxHp = 100f)
             assertEquals(i + 1, repo.progress.value.highestUnlockedStageIndex)
         }
-        // Final Stage 10 boss win unlocks Madara
+        // Stage 10 boss win unlocks Madara and advances highestUnlockedStageIndex to Stage 11 (index 10)
         repo.recordBattleOutcome(StageCatalog.stages[9], victory = true, maxCombo = 8, remainingHp = 100f, maxHp = 100f)
-        assertEquals(9, repo.progress.value.highestUnlockedStageIndex)
+        assertEquals(10, repo.progress.value.highestUnlockedStageIndex)
         assertTrue("madara" in repo.progress.value.unlockedCharacterIds)
 
         // Replay Stage 1 with lower stars -> never downgrades best stars or unlocks
         repo.recordBattleOutcome(StageCatalog.stages[0], victory = true, maxCombo = 1, remainingHp = 30f, maxHp = 200f)
-        assertEquals(9, repo.progress.value.highestUnlockedStageIndex)
+        assertEquals(10, repo.progress.value.highestUnlockedStageIndex)
         assertEquals(3, repo.progress.value.bestStarsForStage("stage_1"))
 
-        // Verify StageSelectionScreen renders Stage 1 enabled and Stage 2 locked when index == 0
+        // Verify StageSelectionScreen renders Stage 1 enabled, Stage 2 locked when index == 0, and chapter tabs switch to 1v5
         composeRule.setContent {
             KemKageTheme {
                 StageSelectionScreen(
@@ -296,6 +311,10 @@ class ExampleRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("stage_button_stage_1").performScrollTo().assertIsEnabled()
         composeRule.onNodeWithTag("stage_button_stage_2").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("stage_chapters_row").performScrollToNode(hasTestTag("chapter_tab_25"))
+        composeRule.onNodeWithTag("chapter_tab_25").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stage_button_stage_251").assertExists()
     }
 
     @Test
@@ -811,5 +830,148 @@ class ExampleRobolectricTest {
         assertTrue("Client Ready button click should mark client ready", wifiMgr.lobbyState.value.clientReady)
 
         wifiMgr.dispose()
+    }
+
+    @Test
+    fun `squad slots unlock after lv 9, 29, 49, 100 and bijuu can be bought and bonded per character`() {
+        assertEquals(0, SquadRules.unlockedSlotsForLevel(9))
+        assertEquals(1, SquadRules.unlockedSlotsForLevel(10))
+        assertEquals(1, SquadRules.unlockedSlotsForLevel(29))
+        assertEquals(2, SquadRules.unlockedSlotsForLevel(30))
+        assertEquals(2, SquadRules.unlockedSlotsForLevel(49))
+        assertEquals(3, SquadRules.unlockedSlotsForLevel(50))
+        assertEquals(3, SquadRules.unlockedSlotsForLevel(99))
+        assertEquals(4, SquadRules.unlockedSlotsForLevel(100))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking {
+            repo.persistNow(
+                PlayerProgress(
+                    profileCreated = true,
+                    playerName = "KageSquad",
+                    playerAge = 16,
+                    level = 100,
+                    gold = 25000,
+                    unlockedCharacterIds = setOf("naruto", "sasuke", "kakashi", "itachi", "minato"),
+                    selectedCharacterId = "naruto"
+                )
+            )
+        }
+
+        assertTrue(repo.assignSquadMember(0, "sasuke"))
+        assertTrue(repo.assignSquadMember(1, "kakashi"))
+        assertTrue(repo.assignSquadMember(2, "itachi"))
+        assertTrue(repo.assignSquadMember(3, "minato"))
+        assertEquals(listOf("sasuke", "kakashi", "itachi", "minato"), repo.progress.value.activeSquadCharacterIds())
+
+        val shukaku = BijuuCatalog.getById("shukaku")!!
+        val kurama = BijuuCatalog.getById("kurama")!!
+        val baseStats = repo.progress.value.computeStats("naruto")
+        assertTrue(repo.buyAndAssignBijuu(kurama, "naruto"))
+        assertTrue(repo.buyAndAssignBijuu(shukaku, "sasuke"))
+        val boostedStats = repo.progress.value.computeStats("naruto")
+        assertTrue("Kurama must increase attack & HP", boostedStats.attack > baseStats.attack && boostedStats.maxHp > baseStats.maxHp)
+        assertEquals("kurama", repo.progress.value.assignedBijuuByCharacter["naruto"])
+        assertEquals("shukaku", repo.progress.value.assignedBijuuByCharacter["sasuke"])
+
+        val json = repo.serialize(repo.progress.value)
+        val restored = repo.deserialize(json)
+        assertEquals(repo.progress.value, restored)
+    }
+
+    @Test
+    fun `1v5 combat spawns 5 enemies, auto squad allies attack autonomously, and victory requires all 5 KO`() {
+        val stage1v5 = StageCatalog.stages[299] // Stage 300 -> 1 vs 5
+        assertEquals(5, stage1v5.enemyCount)
+
+        val progress = PlayerProgress(
+            profileCreated = true,
+            level = 100,
+            unlockedCharacterIds = setOf("naruto", "sasuke", "kakashi", "itachi", "minato"),
+            selectedCharacterId = "naruto",
+            squadMemberIds = listOf("sasuke", "kakashi", "itachi", "minato"),
+            ownedBijuuIds = setOf("kurama", "gyuki"),
+            assignedBijuuByCharacter = mapOf("naruto" to "kurama", "sasuke" to "gyuki")
+        )
+        val specs = progress.activeSquadCharacterIds().map { id ->
+            SquadCompanionSpec(
+                character = CharacterCatalog.getById(id),
+                stats = progress.computeStats(id),
+                bijuu = progress.bijuuForCharacter(id)
+            )
+        }
+        val engine = CombatEngine(
+            stage = stage1v5,
+            playerCharacter = CharacterCatalog.getById("naruto"),
+            stats = progress.computeStats("naruto"),
+            difficulty = GameDifficulty.GENIN,
+            squadCompanions = specs,
+            playerBijuu = progress.bijuuForCharacter("naruto")
+        )
+
+        assertEquals(5, engine.enemies.size)
+        assertEquals(4, engine.squadAllies.size)
+        assertEquals(9, engine.player.bijuuTails)
+        assertEquals(8, engine.squadAllies.first().bijuuTails)
+
+        val initialTotalEnemyHp = engine.enemies.sumOf { it.hp.toDouble() }.toFloat()
+        // Run with idle player input so squad allies & Bijuu fight autonomously
+        repeat(160) {
+            engine.step(0.025f, CombatInputState())
+        }
+        val currentTotalEnemyHp = engine.enemies.sumOf { it.hp.toDouble() }.toFloat()
+        assertTrue("Auto-fighting squad allies must damage enemies", currentTotalEnemyHp < initialTotalEnemyHp)
+
+        // KO 4 enemies -> battle must NOT finish while 1 enemy remains
+        for (i in 0 until 4) {
+            engine.enemies[i].hp = 0f
+            engine.enemies[i].actionState = FighterActionState.KO
+        }
+        engine.enemies[4].hp = 500f
+        engine.step(0.016f, CombatInputState())
+        assertFalse("Battle must continue until all 5 enemies are defeated", engine.battleFinished)
+
+        // KO final 5th enemy -> player wins
+        engine.enemies[4].hp = 0f
+        engine.step(0.016f, CombatInputState())
+        assertTrue(engine.battleFinished)
+        assertTrue(engine.playerWon)
+    }
+
+    @Test
+    fun `squad and bijuu screen renders 4 squad slots and 9 bijuu beasts cleanly`() {
+        val progress = PlayerProgress(
+            profileCreated = true,
+            playerName = "Boruto",
+            playerAge = 15,
+            level = 30,
+            gold = 5000,
+            language = AppLanguage.AR,
+            unlockedCharacterIds = setOf("naruto", "sakura", "sasuke"),
+            selectedCharacterId = "naruto",
+            squadMemberIds = listOf("sakura")
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                KemKageTheme {
+                    SquadAndBijuuScreen(
+                        progress = progress,
+                        onAssignSquadMember = { _, _ -> true },
+                        onBuyAndAssignBijuu = { _, _ -> true },
+                        onUnequipBijuu = { true },
+                        onBack = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("squad_lead_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("squad_slot_0").assertExists()
+        composeRule.onNodeWithTag("squad_slots_list").performScrollToNode(hasTestTag("squad_slot_3"))
+        composeRule.onNodeWithTag("squad_slot_3").assertIsDisplayed()
+        composeRule.onNodeWithTag("bijuu_card_shukaku").assertIsDisplayed()
+        composeRule.onNodeWithTag("bijuu_shop_list").performScrollToNode(hasTestTag("bijuu_card_kurama"))
+        composeRule.onNodeWithTag("bijuu_card_kurama").assertIsDisplayed()
     }
 }

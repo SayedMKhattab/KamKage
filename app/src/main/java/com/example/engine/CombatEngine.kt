@@ -2,7 +2,8 @@ package com.example.engine
 
 import androidx.compose.ui.graphics.Color
 import com.example.audio.SoundManager
-import com.example.data.CharacterCatalog
+import com.example.data.BijuuBeast
+import com.example.data.BijuuCatalog
 import com.example.data.CharacterTemplate
 import com.example.data.ComputedPlayerStats
 import com.example.data.EnemyBehaviorType
@@ -21,7 +22,9 @@ class CombatEngine(
     val p2Character: CharacterTemplate? = null,
     private val p2Stats: ComputedPlayerStats? = null,
     val isPvpMode: Boolean = false,
-    val isCoopBossMode: Boolean = false
+    val isCoopBossMode: Boolean = false,
+    val squadCompanions: List<SquadCompanionSpec> = emptyList(),
+    val playerBijuu: BijuuBeast? = null
 ) {
     val arenaWidth = 1700f
     private val floorY = 0f
@@ -29,12 +32,13 @@ class CombatEngine(
 
     private val abilityExecutor = CharacterAbilityExecutor(this, soundManager)
 
-    val player = createHeroFighter(
+    val player: FighterState = createHeroFighter(
         slot = 1,
         character = playerCharacter,
         computedStats = stats,
         startX = if (isCoopBossMode) 320f else 380f,
-        facingRight = true
+        facingRight = true,
+        bijuu = playerBijuu
     )
 
     val ally: FighterState? = if (isCoopBossMode && p2Character != null) {
@@ -47,39 +51,62 @@ class CombatEngine(
         )
     } else null
 
-    private val eCfg = stage.enemy
-    val enemy: FighterState = if (isPvpMode && p2Character != null) {
-        createHeroFighter(
-            slot = 2,
-            character = p2Character,
-            computedStats = p2Stats ?: stats,
-            startX = 1220f,
-            facingRight = false
-        ).copy(isPlayer = false)
+    val squadAllies: MutableList<FighterState> = if (!isPvpMode && !isCoopBossMode) {
+        val offsets = listOf(280f, 200f, 465f, 130f)
+        squadCompanions.take(4).mapIndexed { idx, spec ->
+            createHeroFighter(
+                slot = 10 + idx,
+                character = spec.character,
+                computedStats = spec.stats,
+                startX = offsets.getOrElse(idx) { 240f },
+                facingRight = true,
+                bijuu = spec.bijuu
+            )
+        }.toMutableList()
+    } else {
+        mutableListOf()
+    }
+
+    val enemies: MutableList<FighterState> = if (isPvpMode && p2Character != null) {
+        mutableListOf(
+            createHeroFighter(
+                slot = 2,
+                character = p2Character,
+                computedStats = p2Stats ?: stats,
+                startX = 1220f,
+                facingRight = false
+            ).copy(isPlayer = false)
+        )
     } else {
         val hpScale = if (isCoopBossMode) 1.65f else 1.0f
-        FighterState(
-            isPlayer = false,
-            name = eCfg.name,
-            characterId = eCfg.id,
-            playerSlot = 0,
-            x = 1220f,
-            y = 0f,
-            facingRight = false,
-            hp = eCfg.maxHp * difficulty.enemyMultiplier * hpScale,
-            maxHp = eCfg.maxHp * difficulty.enemyMultiplier * hpScale,
-            chakra = 100f,
-            maxChakra = 100f,
-            attack = eCfg.attackPower * difficulty.enemyMultiplier,
-            defense = eCfg.defense.toFloat(),
-            moveSpeed = eCfg.moveSpeed,
-            critChance = 0.08f,
-            bodyColor = eCfg.bodyColor,
-            accentColor = eCfg.accentColor,
-            behaviorType = eCfg.behaviorType,
-            isBoss = eCfg.isBoss
-        )
+        stage.allEnemies.mapIndexed { idx, cfg ->
+            val spawnX = (1200f + idx * 86f).coerceAtMost(arenaWidth - 80f)
+            FighterState(
+                isPlayer = false,
+                name = cfg.name,
+                characterId = cfg.id,
+                playerSlot = -idx,
+                x = spawnX,
+                y = 0f,
+                facingRight = false,
+                hp = cfg.maxHp * difficulty.enemyMultiplier * hpScale,
+                maxHp = cfg.maxHp * difficulty.enemyMultiplier * hpScale,
+                chakra = 100f,
+                maxChakra = 100f,
+                attack = cfg.attackPower * difficulty.enemyMultiplier,
+                defense = cfg.defense.toFloat(),
+                moveSpeed = cfg.moveSpeed,
+                critChance = 0.08f,
+                bodyColor = cfg.bodyColor,
+                accentColor = cfg.accentColor,
+                behaviorType = cfg.behaviorType,
+                isBoss = cfg.isBoss
+            )
+        }.toMutableList()
     }
+
+    val enemy: FighterState
+        get() = enemies.first()
 
     val projectiles = mutableListOf<Projectile>()
     val clones = mutableListOf<ShadowClone>()
@@ -106,11 +133,40 @@ class CombatEngine(
     private var finishDelayTimer: Float = 0f
     var readyToExitToRewards: Boolean = false
 
-    private var aiDecisionTimer: Float = 0.25f
-    private var aiDesiredMove: Float = 0f
-    private var aiAttackCooldown: Float = 0.6f
-    private var aiSpecialCooldown: Float = 2.4f
-    private var aiBlockTimer: Float = 0f
+    private data class EnemyBrainState(
+        var decisionTimer: Float,
+        var desiredMove: Float = 0f,
+        var attackCooldown: Float = 0.6f,
+        var specialCooldown: Float = 2.4f,
+        var blockTimer: Float = 0f
+    )
+
+    private data class AllyBrainState(
+        var decisionTimer: Float = 0.1f,
+        var attackCooldown: Float = 0.35f,
+        var specialCooldown: Float = 1.8f,
+        var techCooldown: Float = 3.0f,
+        var ultCooldown: Float = 6.0f,
+        var dodgeCooldown: Float = 1.2f
+    )
+
+    private val enemyBrains = MutableList(enemies.size) { idx ->
+        EnemyBrainState(
+            decisionTimer = 0.25f + idx * 0.12f,
+            attackCooldown = 0.60f + idx * 0.22f,
+            specialCooldown = 2.0f + idx * 0.55f
+        )
+    }
+
+    private val squadBrains = MutableList(squadAllies.size) { idx ->
+        AllyBrainState(
+            decisionTimer = 0.08f + idx * 0.06f,
+            attackCooldown = 0.25f + idx * 0.12f,
+            specialCooldown = 1.4f + idx * 0.45f,
+            techCooldown = 2.6f + idx * 0.55f,
+            ultCooldown = 5.0f + idx * 0.9f
+        )
+    }
 
     val specialChakraCost: Float = (playerCharacter.abilities.specialChakraCost - if (stats.hasFlameSeal) 5f else 0f).coerceAtLeast(10f)
     val secondaryChakraCost: Float = playerCharacter.abilities.techniqueChakraCost
@@ -122,7 +178,8 @@ class CombatEngine(
         character: CharacterTemplate,
         computedStats: ComputedPlayerStats,
         startX: Float,
-        facingRight: Boolean
+        facingRight: Boolean,
+        bijuu: BijuuBeast? = null
     ): FighterState {
         return FighterState(
             isPlayer = true,
@@ -141,7 +198,11 @@ class CombatEngine(
             moveSpeed = computedStats.speed * 3.1f,
             critChance = computedStats.critChance,
             bodyColor = character.primaryColor,
-            accentColor = character.chakraColor
+            accentColor = character.chakraColor,
+            bijuuId = bijuu?.id,
+            bijuuTails = bijuu?.tails ?: 0,
+            bijuuColor = bijuu?.primaryColor,
+            bijuuBombCooldown = 3.8f + (slot % 3) * 0.6f
         )
     }
 
@@ -165,7 +226,8 @@ class CombatEngine(
             }
             applyPhysics(player, dt)
             ally?.let { applyPhysics(it, dt) }
-            applyPhysics(enemy, dt)
+            squadAllies.forEach { applyPhysics(it, dt) }
+            enemies.forEach { applyPhysics(it, dt) }
             return
         }
 
@@ -176,30 +238,52 @@ class CombatEngine(
 
         regenHero(player, stats, dt)
         ally?.let { regenHero(it, p2Stats ?: stats, dt) }
+        squadAllies.forEachIndexed { idx, sa ->
+            val spec = squadCompanions.getOrNull(idx)
+            regenHero(sa, spec?.stats ?: stats, dt)
+        }
         if (isPvpMode) {
             regenHero(enemy, p2Stats ?: stats, dt)
         } else {
-            enemy.chakra = (enemy.chakra + 8f * dt).coerceAtMost(enemy.maxChakra)
-            if (enemy.bossPhase == 2 && Random.nextFloat() < 0.4f) {
-                spawnAuraParticle(enemy, Color(0xFFFF0054))
+            enemies.forEach { e ->
+                if (e.hp > 0f) {
+                    e.chakra = (e.chakra + 8f * dt).coerceAtMost(e.maxChakra)
+                    if (e.bossPhase == 2 && Random.nextFloat() < 0.35f) {
+                        spawnAuraParticle(e, Color(0xFFFF0054))
+                    }
+                }
             }
         }
 
         // Update Player 1
+        val focusEnemy = nearestAliveEnemyTo(player.x)
         if (player.hp > 0f) {
-            updateHeroFighter(player, playerCharacter, stats, dt, input, target = enemy)
+            updateHeroFighter(player, playerCharacter, stats, dt, input, target = focusEnemy)
+            tickBijuuAutonomousStrike(player, focusEnemy, dt)
         } else {
             tickFighterTimers(player, dt)
         }
 
-        // Update P2 (either Co-op Ally OR PvP Opponent OR PvE AI)
+        // Update Auto-Fighting Squad Allies (Lv 10 / 30 / 50 / 100)
+        squadAllies.forEachIndexed { idx, sa ->
+            if (sa.hp > 0f) {
+                updateSquadAllyAi(idx, dt)
+                tickBijuuAutonomousStrike(sa, nearestAliveEnemyTo(sa.x), dt)
+            } else {
+                tickFighterTimers(sa, dt)
+            }
+        }
+
+        // Update P2 (either Co-op Ally OR PvP Opponent) & Enemy AI(s)
         if (isCoopBossMode && ally != null) {
             if (ally.hp > 0f) {
-                updateHeroFighter(ally, p2Character ?: playerCharacter, p2Stats ?: stats, dt, p2Input, target = enemy)
+                updateHeroFighter(ally, p2Character ?: playerCharacter, p2Stats ?: stats, dt, p2Input, target = focusEnemy)
             } else {
                 tickFighterTimers(ally, dt)
             }
-            updateEnemyAi(dt)
+            for (i in enemies.indices) {
+                updateEnemyAi(i, dt)
+            }
         } else if (isPvpMode) {
             if (enemy.hp > 0f) {
                 updateHeroFighter(enemy, p2Character ?: playerCharacter, p2Stats ?: stats, dt, p2Input, target = player)
@@ -207,12 +291,19 @@ class CombatEngine(
                 tickFighterTimers(enemy, dt)
             }
         } else {
-            updateEnemyAi(dt)
+            for (i in enemies.indices) {
+                if (enemies[i].hp > 0f) {
+                    updateEnemyAi(i, dt)
+                } else {
+                    tickFighterTimers(enemies[i], dt)
+                }
+            }
         }
 
         applyPhysics(player, dt)
         ally?.let { applyPhysics(it, dt) }
-        applyPhysics(enemy, dt)
+        squadAllies.forEach { applyPhysics(it, dt) }
+        enemies.forEach { applyPhysics(it, dt) }
 
         resolveMeleeHits()
         updateClones(dt)
@@ -220,12 +311,14 @@ class CombatEngine(
         updateProjectiles(dt)
         updateHazards(dt)
 
+        val anchorHero = if (player.hp > 0f) player else allAliveHeroes().firstOrNull() ?: player
+        val anchorEnemy = nearestAliveEnemyTo(anchorHero.x)
         val camTarget = when {
             isCoopBossMode && ally != null && player.hp > 0f && ally.hp > 0f ->
-                (player.x * 0.35f + ally.x * 0.35f + enemy.x * 0.30f)
+                (player.x * 0.35f + ally.x * 0.35f + anchorEnemy.x * 0.30f)
             isCoopBossMode && ally != null && player.hp <= 0f && ally.hp > 0f ->
-                (ally.x * 0.65f + enemy.x * 0.35f)
-            else -> (player.x * 0.62f + enemy.x * 0.38f)
+                (ally.x * 0.65f + anchorEnemy.x * 0.35f)
+            else -> (anchorHero.x * 0.62f + anchorEnemy.x * 0.38f)
         }.coerceIn(320f, arenaWidth - 320f)
         cameraX += (camTarget - cameraX) * (dt * 6.5f).coerceAtMost(1f)
 
@@ -246,15 +339,93 @@ class CombatEngine(
                 floatingTexts += FloatingText(f.x, f.y - 130f, "MODE FADED", Color.LightGray, 0.9f)
             }
         }
+        if (f.bijuuTails > 0 && Random.nextFloat() < 0.22f) {
+            spawnAuraParticle(f, f.bijuuColor ?: f.accentColor)
+        }
+    }
+
+    private fun tickBijuuAutonomousStrike(f: FighterState, target: FighterState, dt: Float) {
+        if (f.bijuuTails <= 0 || f.hp <= 0f || target.hp <= 0f) return
+        f.bijuuBombCooldown -= dt
+        if (f.bijuuBombCooldown <= 0f) {
+            val beast = BijuuCatalog.getById(f.bijuuId)
+            val tailFactor = 1f + f.bijuuTails * 0.14f
+            f.bijuuBombCooldown = (4.6f - f.bijuuTails * 0.14f).coerceAtLeast(3.0f)
+            val dx = target.x - f.x
+            if (abs(dx) <= 680f) {
+                val dir = if (dx >= 0f) 1f else -1f
+                val beastColor = beast?.primaryColor ?: f.bijuuColor ?: f.accentColor
+                val glowColor = beast?.glowColor ?: Color(0xFFFFD166)
+                projectiles += Projectile(
+                    ownerSlot = f.playerSlot,
+                    fromPlayer = true,
+                    x = f.x + dir * 46f,
+                    y = f.y - 68f,
+                    vx = dir * 760f,
+                    vy = 0f,
+                    radius = 20f + f.bijuuTails * 1.6f,
+                    damage = f.attack * 1.18f * tailFactor,
+                    color = beastColor,
+                    coreColor = glowColor,
+                    life = 1.25f,
+                    piercing = f.bijuuTails >= 6
+                )
+                spawnBurst(f.x + dir * 42f, f.y - 68f, beastColor, 10)
+                if (beast != null) {
+                    floatingTexts += FloatingText(
+                        f.x,
+                        f.y - 145f,
+                        "${beast.name.uppercase()} BLAST!",
+                        glowColor,
+                        0.85f,
+                        isLarge = f.bijuuTails >= 7
+                    )
+                }
+            }
+        }
+    }
+
+    private fun allAliveHeroes(): List<FighterState> = buildList {
+        if (player.hp > 0f) add(player)
+        ally?.takeIf { it.hp > 0f }?.let { add(it) }
+        squadAllies.forEach { if (it.hp > 0f) add(it) }
+    }
+
+    fun nearestAliveHeroTo(xPos: Float): FighterState {
+        return allAliveHeroes().minByOrNull { abs(it.x - xPos) } ?: player
+    }
+
+    fun nearestAliveEnemyTo(xPos: Float): FighterState {
+        return enemies.filter { it.hp > 0f }.minByOrNull { abs(it.x - xPos) } ?: enemies.first()
+    }
+
+    private fun findHeroBySlot(ownerSlot: Int): FighterState {
+        if (ownerSlot == 1) return player
+        if (ownerSlot == 2 && ally != null) return ally
+        return squadAllies.firstOrNull { it.playerSlot == ownerSlot } ?: player
+    }
+
+    private fun findEnemyBySlot(ownerSlot: Int): FighterState {
+        val idx = -ownerSlot
+        return enemies.getOrNull(idx) ?: enemies.first()
     }
 
     private fun checkBattleEnd() {
         if (battleFinished) return
-        if (enemy.hp <= 0f) {
-            enemy.hp = 0f
-            enemy.actionState = FighterActionState.KO
-            enemy.vx = if (player.x < enemy.x) 260f else -260f
-            enemy.vy = -320f
+
+        // Handle individual enemy KOs cleanly so multi-enemy battles feel responsive
+        enemies.forEach { e ->
+            if (e.hp <= 0f && e.actionState != FighterActionState.KO) {
+                e.hp = 0f
+                e.actionState = FighterActionState.KO
+                e.vx = if (player.x < e.x) 250f else -250f
+                e.vy = -300f
+                explosionRings += ExplosionRing(e.x, e.y - 60f, 130f, e.accentColor, 0.4f, 0.4f)
+                spawnBurst(e.x, e.y - 60f, e.accentColor, 20)
+            }
+        }
+
+        if (enemies.all { it.hp <= 0f }) {
             if (player.hp > 0f) {
                 player.actionState = FighterActionState.VICTORY
                 player.vx = 0f
@@ -265,22 +436,47 @@ class CombatEngine(
                     it.vx = 0f
                 }
             }
+            squadAllies.forEach { sa ->
+                if (sa.hp > 0f) {
+                    sa.actionState = FighterActionState.VICTORY
+                    sa.vx = 0f
+                }
+            }
             battleFinished = true
             playerWon = true
             screenShake = 18f
             soundManager?.playVictory()
             soundManager?.vibrateImpact(heavy = true)
-            explosionRings += ExplosionRing(enemy.x, enemy.y - 60f, 145f, enemy.accentColor, 0.45f, 0.45f)
-            spawnBurst(enemy.x, enemy.y - 60f, enemy.accentColor, 26)
             return
         }
 
-        val allHeroesDown = player.hp <= 0f && (ally == null || ally.hp <= 0f)
-        if (allHeroesDown) {
+        // Individual hero / squad KOs
+        if (player.hp <= 0f && player.actionState != FighterActionState.KO) {
             player.hp = 0f
             player.actionState = FighterActionState.KO
             player.vx = if (enemy.x < player.x) 240f else -240f
-            player.vy = -300f
+            player.vy = -280f
+        }
+        ally?.let {
+            if (it.hp <= 0f && it.actionState != FighterActionState.KO) {
+                it.hp = 0f
+                it.actionState = FighterActionState.KO
+                it.vx = 0f
+            }
+        }
+        squadAllies.forEach { sa ->
+            if (sa.hp <= 0f && sa.actionState != FighterActionState.KO) {
+                sa.hp = 0f
+                sa.actionState = FighterActionState.KO
+                sa.vx = 0f
+            }
+        }
+
+        val allHeroesDown = player.hp <= 0f &&
+            (ally == null || ally.hp <= 0f) &&
+            squadAllies.all { it.hp <= 0f }
+
+        if (allHeroesDown) {
             if (isPvpMode) {
                 enemy.actionState = FighterActionState.VICTORY
                 enemy.vx = 0f
@@ -291,20 +487,79 @@ class CombatEngine(
             soundManager?.playHit()
             soundManager?.vibrateImpact(heavy = true)
             explosionRings += ExplosionRing(player.x, player.y - 60f, 125f, Color(0xFFFF0054), 0.4f, 0.4f)
-        } else {
-            if (player.hp <= 0f && player.actionState != FighterActionState.KO) {
-                player.hp = 0f
-                player.actionState = FighterActionState.KO
-                player.vx = 0f
-            }
-            ally?.let {
-                if (it.hp <= 0f && it.actionState != FighterActionState.KO) {
-                    it.hp = 0f
-                    it.actionState = FighterActionState.KO
-                    it.vx = 0f
-                }
-            }
         }
+    }
+
+    private fun updateSquadAllyAi(squadIndex: Int, dt: Float) {
+        val f = squadAllies[squadIndex]
+        val spec = squadCompanions.getOrNull(squadIndex) ?: return
+        val brain = squadBrains[squadIndex]
+        val target = nearestAliveEnemyTo(f.x)
+        if (target.hp <= 0f) return
+
+        brain.decisionTimer -= dt
+        brain.attackCooldown = (brain.attackCooldown - dt).coerceAtLeast(0f)
+        brain.specialCooldown = (brain.specialCooldown - dt).coerceAtLeast(0f)
+        brain.techCooldown = (brain.techCooldown - dt).coerceAtLeast(0f)
+        brain.ultCooldown = (brain.ultCooldown - dt).coerceAtLeast(0f)
+        brain.dodgeCooldown = (brain.dodgeCooldown - dt).coerceAtLeast(0f)
+
+        val dx = target.x - f.x
+        val dist = abs(dx)
+        val dir = if (dx >= 0f) 1f else -1f
+
+        val enemyThreatClose = enemies.any {
+            it.hp > 0f && abs(it.x - f.x) < 120f && it.actionState in setOf(
+                FighterActionState.ATTACK_2, FighterActionState.ATTACK_3, FighterActionState.ULTIMATE
+            )
+        }
+
+        val wantsUltimate = brain.ultCooldown <= 0f &&
+            f.chakra >= spec.character.abilities.ultimateChakraCost &&
+            f.ultimateCooldown <= 0f &&
+            dist < 380f
+        val wantsSpecial = !wantsUltimate &&
+            brain.specialCooldown <= 0f &&
+            f.chakra >= spec.character.abilities.specialChakraCost &&
+            f.specialCooldown <= 0f &&
+            dist in 70f..430f
+        val wantsTech = !wantsUltimate && !wantsSpecial &&
+            brain.techCooldown <= 0f &&
+            f.chakra >= spec.character.abilities.techniqueChakraCost &&
+            f.secondaryCooldown <= 0f &&
+            dist < 360f
+        val wantsDodge = enemyThreatClose && brain.dodgeCooldown <= 0f && f.dodgeCooldown <= 0f && Random.nextFloat() < 0.35f
+        val wantsMelee = dist <= 115f && brain.attackCooldown <= 0f
+        val wantsTransform = !f.isTransformed &&
+            (spec.stats.hasTransformation || f.characterId != "kaelen") &&
+            f.chakra >= transformChakraCost &&
+            f.hp < f.maxHp * 0.72f
+
+        if (wantsUltimate) brain.ultCooldown = 7.5f
+        if (wantsSpecial) brain.specialCooldown = 2.6f
+        if (wantsTech) brain.techCooldown = 4.2f
+        if (wantsDodge) brain.dodgeCooldown = 1.8f
+        if (wantsMelee) brain.attackCooldown = 0.42f
+
+        val desiredMove = when {
+            dist > 105f -> dir
+            dist < 48f -> -dir * 0.4f
+            else -> 0f
+        }
+        val jumpUp = !target.isGrounded && f.isGrounded && dist < 160f && Random.nextFloat() < 0.08f
+
+        val aiInput = CombatInputState(
+            moveX = desiredMove,
+            jumpPressed = jumpUp,
+            normalPressed = wantsMelee,
+            specialPressed = wantsSpecial,
+            secondaryPressed = wantsTech,
+            ultimatePressed = wantsUltimate,
+            blockHeld = enemyThreatClose && !wantsDodge && dist < 115f && Random.nextFloat() < 0.25f,
+            dodgePressed = wantsDodge,
+            transformPressed = wantsTransform
+        )
+        updateHeroFighter(f, spec.character, spec.stats, dt, aiInput, target)
     }
 
     private fun updateHeroFighter(
@@ -498,36 +753,33 @@ class CombatEngine(
         }
     }
 
-    private fun nearestAliveHeroTo(xPos: Float): FighterState {
-        val a = ally
-        return if (a != null && a.hp > 0f && (player.hp <= 0f || abs(a.x - xPos) < abs(player.x - xPos))) a else player
-    }
+    private fun updateEnemyAi(enemyIndex: Int, dt: Float) {
+        val e = enemies[enemyIndex]
+        val brain = enemyBrains[enemyIndex]
+        tickFighterTimers(e, dt)
 
-    private fun updateEnemyAi(dt: Float) {
-        tickFighterTimers(enemy, dt)
-
-        if (enemy.stunTimer > 0f) {
-            enemy.vx *= 0.75f
-            enemy.actionState = FighterActionState.HITSTUN
+        if (e.stunTimer > 0f) {
+            e.vx *= 0.75f
+            e.actionState = FighterActionState.HITSTUN
             return
         }
 
-        if (enemy.isBoss && enemy.bossPhase == 1 && enemy.hp <= enemy.maxHp * 0.5f) {
-            enemy.bossPhase = 2
-            enemy.superArmor = true
-            enemy.actionState = FighterActionState.TRANSFORM
-            enemy.stateTimer = 0f
-            enemy.stateDuration = 0.55f
-            enemy.invulnTimer = 0.7f
-            enemy.vx = 0f
+        if (e.isBoss && e.bossPhase == 1 && e.hp <= e.maxHp * 0.5f) {
+            e.bossPhase = 2
+            e.superArmor = true
+            e.actionState = FighterActionState.TRANSFORM
+            e.stateTimer = 0f
+            e.stateDuration = 0.55f
+            e.invulnTimer = 0.7f
+            e.vx = 0f
             screenShake = 18f
             soundManager?.playUltimate()
-            spawnBurst(enemy.x, enemy.y - 70f, Color(0xFFFF0054), 30)
-            floatingTexts += FloatingText(enemy.x, enemy.y - 150f, "PHASE 2: PHANTOM SUSANOO!", Color(0xFFFF0054), 1.35f, true)
+            spawnBurst(e.x, e.y - 70f, Color(0xFFFF0054), 30)
+            floatingTexts += FloatingText(e.x, e.y - 150f, "PHASE 2: PHANTOM SUSANOO!", Color(0xFFFF0054), 1.35f, true)
             return
         }
 
-        val locked = enemy.actionState in setOf(
+        val locked = e.actionState in setOf(
             FighterActionState.ATTACK_1,
             FighterActionState.ATTACK_2,
             FighterActionState.ATTACK_3,
@@ -540,139 +792,146 @@ class CombatEngine(
         )
         if (locked) return
 
-        aiAttackCooldown = (aiAttackCooldown - dt).coerceAtLeast(0f)
-        aiSpecialCooldown = (aiSpecialCooldown - dt).coerceAtLeast(0f)
-        aiBlockTimer = (aiBlockTimer - dt).coerceAtLeast(0f)
-        aiDecisionTimer -= dt
+        // Slightly spread multi-enemy cadence so 2-5 enemies don't overwhelm on the exact same frame
+        val swarmDelayScale = if (enemies.size > 1) 1f + (enemies.size - 1) * 0.14f else 1f
+        brain.attackCooldown = (brain.attackCooldown - dt).coerceAtLeast(0f)
+        brain.specialCooldown = (brain.specialCooldown - dt).coerceAtLeast(0f)
+        brain.blockTimer = (brain.blockTimer - dt).coerceAtLeast(0f)
+        brain.decisionTimer -= dt
 
-        val targetHero = nearestAliveHeroTo(enemy.x)
-        val dx = targetHero.x - enemy.x
+        val targetHero = nearestAliveHeroTo(e.x)
+        val dx = targetHero.x - e.x
         val dist = abs(dx)
         val dirToPlayer = if (dx >= 0f) 1f else -1f
-        enemy.facingRight = dirToPlayer > 0f
+        e.facingRight = dirToPlayer > 0f
 
-        if (aiBlockTimer > 0f && enemy.isGrounded) {
-            enemy.actionState = FighterActionState.BLOCK
-            enemy.vx *= 0.6f
+        if (brain.blockTimer > 0f && e.isGrounded) {
+            e.actionState = FighterActionState.BLOCK
+            e.vx *= 0.6f
             return
         }
 
         val playerAttacking = targetHero.actionState in setOf(FighterActionState.ATTACK_1, FighterActionState.ATTACK_2)
-        if (playerAttacking && dist < 135f && enemy.isGrounded && aiDecisionTimer <= 0f) {
-            val blockChance = when (enemy.behaviorType) {
+        if (playerAttacking && dist < 135f && e.isGrounded && brain.decisionTimer <= 0f) {
+            val blockChance = when (e.behaviorType) {
                 EnemyBehaviorType.ANBU_RUSHER -> 0.18f
                 EnemyBehaviorType.ELITE_BLADE -> 0.36f
                 EnemyBehaviorType.AKATSUKI_CASTER -> 0.25f
                 EnemyBehaviorType.BOSS_KAGE -> 0.32f
             }
             if (Random.nextFloat() < blockChance) {
-                aiBlockTimer = 0.45f
-                aiDecisionTimer = 0.45f
+                brain.blockTimer = 0.45f
+                brain.decisionTimer = 0.45f
                 return
             }
         }
 
-        if (aiDecisionTimer <= 0f) {
-            aiDecisionTimer = when (enemy.behaviorType) {
+        if (brain.decisionTimer <= 0f) {
+            brain.decisionTimer = when (e.behaviorType) {
                 EnemyBehaviorType.ANBU_RUSHER -> 0.28f
                 EnemyBehaviorType.ELITE_BLADE -> 0.24f
                 EnemyBehaviorType.AKATSUKI_CASTER -> 0.32f
-                EnemyBehaviorType.BOSS_KAGE -> if (enemy.bossPhase == 2) 0.18f else 0.25f
-            }
+                EnemyBehaviorType.BOSS_KAGE -> if (e.bossPhase == 2) 0.18f else 0.25f
+            } * swarmDelayScale
 
-            when (enemy.behaviorType) {
+            when (e.behaviorType) {
                 EnemyBehaviorType.ANBU_RUSHER -> {
-                    aiDesiredMove = if (dist > 90f) dirToPlayer else 0f
-                    if (dist > 280f && aiSpecialCooldown <= 0f) {
-                        triggerEnemySpecial(dirToPlayer)
+                    brain.desiredMove = if (dist > 90f) dirToPlayer else 0f
+                    if (dist > 280f && brain.specialCooldown <= 0f) {
+                        triggerEnemySpecial(e, brain, dirToPlayer, swarmDelayScale)
                         return
                     }
                 }
                 EnemyBehaviorType.ELITE_BLADE -> {
-                    if (dist in 180f..340f && aiSpecialCooldown <= 0f) {
-                        enemy.actionState = FighterActionState.ATTACK_3
-                        enemy.stateTimer = 0f
-                        enemy.stateDuration = 0.42f
-                        enemy.attackHitDelivered = false
-                        enemy.vx = dirToPlayer * 620f
-                        aiSpecialCooldown = 2.5f
+                    if (dist in 180f..340f && brain.specialCooldown <= 0f) {
+                        e.actionState = FighterActionState.ATTACK_3
+                        e.stateTimer = 0f
+                        e.stateDuration = 0.42f
+                        e.attackHitDelivered = false
+                        e.vx = dirToPlayer * 620f
+                        brain.specialCooldown = 2.5f * swarmDelayScale
                         soundManager?.playSlash()
-                        slashArcs += SlashArc(enemy.x + dirToPlayer * 50f, enemy.y - 60f, enemy.facingRight, 70f, enemy.accentColor, 0.2f, 0.2f)
+                        slashArcs += SlashArc(e.x + dirToPlayer * 50f, e.y - 60f, e.facingRight, 70f, e.accentColor, 0.2f, 0.2f)
                         return
                     }
-                    aiDesiredMove = if (dist > 95f) dirToPlayer else -dirToPlayer * 0.4f
+                    brain.desiredMove = if (dist > 95f) dirToPlayer else -dirToPlayer * 0.4f
                 }
                 EnemyBehaviorType.AKATSUKI_CASTER -> {
-                    if (dist < 110f && aiSpecialCooldown <= 0f) {
-                        afterImages += AfterImage(enemy.x, enemy.y, enemy.facingRight, 0.3f, enemy.accentColor)
-                        enemy.x = (targetHero.x - dirToPlayer * 220f).coerceIn(90f, arenaWidth - 90f)
-                        afterImages += AfterImage(enemy.x, enemy.y, enemy.facingRight, 0.3f, enemy.accentColor)
-                        aiSpecialCooldown = 2.4f
+                    if (dist < 110f && brain.specialCooldown <= 0f) {
+                        afterImages += AfterImage(e.x, e.y, e.facingRight, 0.3f, e.accentColor, characterId = e.characterId)
+                        e.x = (targetHero.x - dirToPlayer * 220f).coerceIn(90f, arenaWidth - 90f)
+                        afterImages += AfterImage(e.x, e.y, e.facingRight, 0.3f, e.accentColor, characterId = e.characterId)
+                        brain.specialCooldown = 2.4f * swarmDelayScale
                         soundManager?.playDodge()
                         return
                     }
-                    if (dist > 170f && aiSpecialCooldown <= 0f) {
-                        triggerEnemySpecial(dirToPlayer)
+                    if (dist > 170f && brain.specialCooldown <= 0f) {
+                        triggerEnemySpecial(e, brain, dirToPlayer, swarmDelayScale)
                         return
                     }
-                    aiDesiredMove = when {
+                    brain.desiredMove = when {
                         dist < 160f -> -dirToPlayer * 0.85f
                         dist > 340f -> dirToPlayer * 0.9f
                         else -> 0f
                     }
                 }
                 EnemyBehaviorType.BOSS_KAGE -> {
-                    if (aiSpecialCooldown <= 0f) {
-                        triggerBossPattern(dirToPlayer, dist, targetHero)
+                    if (brain.specialCooldown <= 0f) {
+                        triggerBossPattern(e, brain, dirToPlayer, dist, targetHero, swarmDelayScale)
                         return
                     }
-                    aiDesiredMove = if (dist > 110f) dirToPlayer else 0f
+                    brain.desiredMove = if (dist > 110f) dirToPlayer else 0f
                 }
             }
         }
 
-        if (dist <= 112f && aiAttackCooldown <= 0f && enemy.isGrounded) {
+        if (dist <= 112f && brain.attackCooldown <= 0f && e.isGrounded) {
             val step = Random.nextInt(1, 3)
-            enemy.actionState = if (step == 1) FighterActionState.ATTACK_1 else FighterActionState.ATTACK_2
-            enemy.stateTimer = 0f
-            enemy.stateDuration = 0.38f
-            enemy.attackHitDelivered = false
-            enemy.vx = dirToPlayer * 140f
-            aiAttackCooldown = if (enemy.bossPhase == 2) 0.55f else 0.85f
+            e.actionState = if (step == 1) FighterActionState.ATTACK_1 else FighterActionState.ATTACK_2
+            e.stateTimer = 0f
+            e.stateDuration = 0.38f
+            e.attackHitDelivered = false
+            e.vx = dirToPlayer * 140f
+            brain.attackCooldown = (if (e.bossPhase == 2) 0.55f else 0.85f) * swarmDelayScale
             soundManager?.playSlash()
-            slashArcs += SlashArc(enemy.x + dirToPlayer * 48f, enemy.y - 60f, enemy.facingRight, 62f, enemy.accentColor, 0.18f, 0.18f)
+            slashArcs += SlashArc(e.x + dirToPlayer * 48f, e.y - 60f, e.facingRight, 62f, e.accentColor, 0.18f, 0.18f)
             return
         }
 
-        if (abs(aiDesiredMove) > 0.1f) {
-            val spd = enemy.moveSpeed * (if (enemy.bossPhase == 2) 1.2f else 1f)
-            enemy.vx = aiDesiredMove * spd
-            if (enemy.isGrounded) enemy.actionState = FighterActionState.RUN
+        if (abs(brain.desiredMove) > 0.1f) {
+            val spd = e.moveSpeed * (if (e.bossPhase == 2) 1.2f else 1f)
+            e.vx = brain.desiredMove * spd
+            if (e.isGrounded) e.actionState = FighterActionState.RUN
         } else {
-            enemy.vx *= 0.72f
-            if (enemy.isGrounded) enemy.actionState = FighterActionState.IDLE
+            e.vx *= 0.72f
+            if (e.isGrounded) e.actionState = FighterActionState.IDLE
         }
     }
 
-    private fun triggerEnemySpecial(dir: Float) {
-        enemy.actionState = FighterActionState.SPECIAL
-        enemy.stateTimer = 0f
-        enemy.stateDuration = 0.45f
-        enemy.vx = 0f
-        aiSpecialCooldown = if (enemy.behaviorType == EnemyBehaviorType.AKATSUKI_CASTER) 1.9f else 2.8f
+    private fun triggerEnemySpecial(
+        e: FighterState,
+        brain: EnemyBrainState,
+        dir: Float,
+        swarmScale: Float
+    ) {
+        e.actionState = FighterActionState.SPECIAL
+        e.stateTimer = 0f
+        e.stateDuration = 0.45f
+        e.vx = 0f
+        brain.specialCooldown = (if (e.behaviorType == EnemyBehaviorType.AKATSUKI_CASTER) 1.9f else 2.8f) * swarmScale
         soundManager?.playSpecial()
 
-        when (enemy.behaviorType) {
+        when (e.behaviorType) {
             EnemyBehaviorType.ANBU_RUSHER -> {
                 projectiles += Projectile(
-                    ownerSlot = 0,
+                    ownerSlot = e.playerSlot,
                     fromPlayer = false,
-                    x = enemy.x + dir * 35f,
-                    y = enemy.y - 65f,
+                    x = e.x + dir * 35f,
+                    y = e.y - 65f,
                     vx = dir * 560f,
                     vy = 0f,
                     radius = 14f,
-                    damage = enemy.attack * 1.15f,
+                    damage = e.attack * 1.15f,
                     color = Color(0xFFBDBDBD),
                     coreColor = Color.White,
                     life = 1.6f
@@ -681,46 +940,67 @@ class CombatEngine(
             EnemyBehaviorType.AKATSUKI_CASTER -> {
                 for (offsetY in listOf(-12f, 18f)) {
                     projectiles += Projectile(
-                        ownerSlot = 0,
+                        ownerSlot = e.playerSlot,
                         fromPlayer = false,
-                        x = enemy.x + dir * 40f,
-                        y = enemy.y - 64f + offsetY,
+                        x = e.x + dir * 40f,
+                        y = e.y - 64f + offsetY,
                         vx = dir * 510f,
                         vy = offsetY * 1.6f,
                         radius = 22f,
-                        damage = enemy.attack * 1.3f,
+                        damage = e.attack * 1.3f,
                         color = Color(0xFFE63946),
                         coreColor = Color(0xFF9D4EDD),
                         life = 2.0f
                     )
                 }
             }
-            else -> Unit
+            else -> {
+                projectiles += Projectile(
+                    ownerSlot = e.playerSlot,
+                    fromPlayer = false,
+                    x = e.x + dir * 40f,
+                    y = e.y - 64f,
+                    vx = dir * 560f,
+                    vy = 0f,
+                    radius = 20f,
+                    damage = e.attack * 1.25f,
+                    color = e.accentColor,
+                    coreColor = Color.White,
+                    life = 1.7f
+                )
+            }
         }
     }
 
-    private fun triggerBossPattern(dir: Float, dist: Float, targetHero: FighterState) {
-        val phase2 = enemy.bossPhase == 2
-        aiSpecialCooldown = if (phase2) 1.85f else 2.65f
+    private fun triggerBossPattern(
+        e: FighterState,
+        brain: EnemyBrainState,
+        dir: Float,
+        dist: Float,
+        targetHero: FighterState,
+        swarmScale: Float
+    ) {
+        val phase2 = e.bossPhase == 2
+        brain.specialCooldown = (if (phase2) 1.85f else 2.65f) * swarmScale
         val roll = Random.nextFloat()
 
         when {
             roll < 0.4f -> {
-                enemy.actionState = FighterActionState.SPECIAL
-                enemy.stateTimer = 0f
-                enemy.stateDuration = 0.48f
-                enemy.vx = -dir * 120f
+                e.actionState = FighterActionState.SPECIAL
+                e.stateTimer = 0f
+                e.stateDuration = 0.48f
+                e.vx = -dir * 120f
                 soundManager?.playSpecial()
                 for (vy in listOf(-110f, 0f, 110f)) {
                     projectiles += Projectile(
-                        ownerSlot = 0,
+                        ownerSlot = e.playerSlot,
                         fromPlayer = false,
-                        x = enemy.x + dir * 45f,
-                        y = enemy.y - 68f,
+                        x = e.x + dir * 45f,
+                        y = e.y - 68f,
                         vx = dir * 580f,
                         vy = vy,
                         radius = 20f,
-                        damage = enemy.attack * 1.15f,
+                        damage = e.attack * 1.15f,
                         color = Color(0xFFFF0054),
                         coreColor = Color.White,
                         life = 1.8f
@@ -728,10 +1008,10 @@ class CombatEngine(
                 }
             }
             roll < 0.75f || dist > 260f -> {
-                enemy.actionState = FighterActionState.ULTIMATE
-                enemy.stateTimer = 0f
-                enemy.stateDuration = 0.62f
-                enemy.vx = 0f
+                e.actionState = FighterActionState.ULTIMATE
+                e.stateTimer = 0f
+                e.stateDuration = 0.62f
+                e.vx = 0f
                 soundManager?.playUltimate()
                 val count = if (phase2) 3 else 2
                 for (i in 0 until count) {
@@ -741,20 +1021,20 @@ class CombatEngine(
                         timer = 0.85f,
                         maxTimer = 0.85f,
                         radius = 74f,
-                        damage = enemy.attack * 1.6f
+                        damage = e.attack * 1.6f
                     )
                 }
-                floatingTexts += FloatingText(enemy.x, enemy.y - 140f, "METEOR SEAL!", Color(0xFFFF0054), 1.05f)
+                floatingTexts += FloatingText(e.x, e.y - 140f, "METEOR SEAL!", Color(0xFFFF0054), 1.05f)
             }
             else -> {
-                enemy.actionState = FighterActionState.ATTACK_3
-                enemy.stateTimer = 0f
-                enemy.stateDuration = 0.52f
-                enemy.attackHitDelivered = false
-                enemy.superArmor = true
-                enemy.vx = dir * 700f
+                e.actionState = FighterActionState.ATTACK_3
+                e.stateTimer = 0f
+                e.stateDuration = 0.52f
+                e.attackHitDelivered = false
+                e.superArmor = true
+                e.vx = dir * 700f
                 soundManager?.playSlash()
-                slashArcs += SlashArc(enemy.x + dir * 65f, enemy.y - 70f, enemy.facingRight, 95f, Color(0xFFFF0054), 0.28f, 0.28f)
+                slashArcs += SlashArc(e.x + dir * 65f, e.y - 70f, e.facingRight, 95f, Color(0xFFFF0054), 0.28f, 0.28f)
             }
         }
     }
@@ -808,39 +1088,96 @@ class CombatEngine(
     }
 
     private fun resolveMeleeHits() {
-        resolveFighterMelee(player, stats, enemy)
-        ally?.let { if (it.hp > 0f) resolveFighterMelee(it, p2Stats ?: stats, enemy) }
+        resolveHeroMeleeAgainstEnemies(player, stats)
+        ally?.let { if (it.hp > 0f) resolveHeroMeleeAgainstEnemies(it, p2Stats ?: stats) }
+        squadAllies.forEachIndexed { idx, sa ->
+            if (sa.hp > 0f) {
+                val spec = squadCompanions.getOrNull(idx)
+                resolveHeroMeleeAgainstEnemies(sa, spec?.stats ?: stats)
+            }
+        }
 
         if (isPvpMode) {
-            resolveFighterMelee(enemy, p2Stats ?: stats, player)
+            resolveHeroMeleeSingle(enemy, p2Stats ?: stats, player)
         } else {
-            val eAttacking = enemy.actionState in setOf(
-                FighterActionState.ATTACK_1,
-                FighterActionState.ATTACK_2,
-                FighterActionState.ATTACK_3
-            )
-            if (eAttacking && !enemy.attackHitDelivered && enemy.stateTimer >= enemy.stateDuration * 0.35f) {
-                val targetHero = nearestAliveHeroTo(enemy.x)
-                val reach = if (enemy.actionState == FighterActionState.ATTACK_3) 145f else 118f
-                val dir = if (enemy.facingRight) 1f else -1f
-                val dx = (targetHero.x - enemy.x) * dir
-                val dy = abs(targetHero.y - enemy.y)
-                if (dx in -30f..reach && dy < 105f) {
-                    enemy.attackHitDelivered = true
-                    dealDamage(
-                        attacker = enemy,
-                        defender = targetHero,
-                        rawDamage = enemy.attack * (if (enemy.actionState == FighterActionState.ATTACK_3) 1.45f else 1.0f),
-                        knockbackX = dir * 240f,
-                        knockbackY = if (enemy.actionState == FighterActionState.ATTACK_3) -160f else 0f,
-                        heavy = enemy.actionState == FighterActionState.ATTACK_3
-                    )
+            val heroes = allAliveHeroes()
+            enemies.forEach { e ->
+                if (e.hp <= 0f) return@forEach
+                val eAttacking = e.actionState in setOf(
+                    FighterActionState.ATTACK_1,
+                    FighterActionState.ATTACK_2,
+                    FighterActionState.ATTACK_3
+                )
+                if (eAttacking && !e.attackHitDelivered && e.stateTimer >= e.stateDuration * 0.35f) {
+                    val reach = if (e.actionState == FighterActionState.ATTACK_3) 145f else 118f
+                    val dir = if (e.facingRight) 1f else -1f
+                    val targetHero = heroes.firstOrNull { hero ->
+                        val dx = (hero.x - e.x) * dir
+                        val dy = abs(hero.y - e.y)
+                        dx in -30f..reach && dy < 105f
+                    }
+                    if (targetHero != null) {
+                        e.attackHitDelivered = true
+                        dealDamage(
+                            attacker = e,
+                            defender = targetHero,
+                            rawDamage = e.attack * (if (e.actionState == FighterActionState.ATTACK_3) 1.45f else 1.0f),
+                            knockbackX = dir * 240f,
+                            knockbackY = if (e.actionState == FighterActionState.ATTACK_3) -160f else 0f,
+                            heavy = e.actionState == FighterActionState.ATTACK_3
+                        )
+                    }
                 }
             }
         }
     }
 
-    private fun resolveFighterMelee(attacker: FighterState, aStats: ComputedPlayerStats, defender: FighterState) {
+    private fun resolveHeroMeleeAgainstEnemies(attacker: FighterState, aStats: ComputedPlayerStats) {
+        if (attacker.hp <= 0f) return
+        val attacking = attacker.actionState in setOf(
+            FighterActionState.ATTACK_1,
+            FighterActionState.ATTACK_2,
+            FighterActionState.ATTACK_3,
+            FighterActionState.ULTIMATE
+        )
+        if (!attacking || attacker.attackHitDelivered || attacker.stateTimer < attacker.stateDuration * 0.25f) return
+
+        val reach = if (attacker.actionState == FighterActionState.ULTIMATE) 220f else 128f
+        val dir = if (attacker.facingRight) 1f else -1f
+        val hitTargets = enemies.filter { defender ->
+            if (defender.hp <= 0f) return@filter false
+            val dx = (defender.x - attacker.x) * dir
+            val dy = abs(defender.y - attacker.y)
+            dx in -35f..reach && dy < 115f
+        }
+        if (hitTargets.isEmpty()) return
+
+        attacker.attackHitDelivered = true
+        val comboBoost = if (aStats.hasComboBoost) 1.22f else 1f
+        val transformBoost = if (attacker.isTransformed) 1.35f else 1f
+        val baseMult = when (attacker.actionState) {
+            FighterActionState.ATTACK_1 -> 1.0f * comboBoost
+            FighterActionState.ATTACK_2 -> 1.15f * comboBoost
+            FighterActionState.ATTACK_3 -> 1.45f * comboBoost
+            FighterActionState.ULTIMATE -> if (aStats.hasCelestialOverload) 4.1f else 3.1f
+            else -> 1.0f
+        }
+        val heavyStrike = attacker.actionState == FighterActionState.ATTACK_3 || attacker.actionState == FighterActionState.ULTIMATE
+        // Heavy & Ultimate cleave all enemies inside arc; normal 1-2 strikes cleave up to 2 close targets
+        val affected = if (heavyStrike) hitTargets else hitTargets.take(2)
+        affected.forEach { defender ->
+            dealDamage(
+                attacker = attacker,
+                defender = defender,
+                rawDamage = attacker.attack * baseMult * transformBoost,
+                knockbackX = dir * (if (heavyStrike) 420f else 185f),
+                knockbackY = if (heavyStrike) -240f else 0f,
+                heavy = heavyStrike
+            )
+        }
+    }
+
+    private fun resolveHeroMeleeSingle(attacker: FighterState, aStats: ComputedPlayerStats, defender: FighterState) {
         if (attacker.hp <= 0f || defender.hp <= 0f) return
         val attacking = attacker.actionState in setOf(
             FighterActionState.ATTACK_1,
@@ -883,12 +1220,17 @@ class CombatEngine(
             val c = iter.next()
             c.x += c.vx * dt
             c.life -= dt
-            val target = if (c.ownerSlot == 1) enemy else if (isPvpMode) player else enemy
-            val owner = if (c.ownerSlot == 1) player else (ally ?: enemy)
-            if (!c.hitDelivered && abs(c.x - target.x) < 62f && abs(c.y - target.y) < 85f) {
+            val isHeroClone = c.ownerSlot == 1 || c.ownerSlot >= 10 || (isCoopBossMode && c.ownerSlot == 2)
+            val targets = if (isHeroClone) enemies.filter { it.hp > 0f } else listOf(player)
+            val owner = if (isHeroClone) findHeroBySlot(c.ownerSlot) else enemy
+
+            val struck = targets.firstOrNull { target ->
+                abs(c.x - target.x) < 62f && abs(c.y - target.y) < 85f
+            }
+            if (!c.hitDelivered && struck != null) {
                 c.hitDelivered = true
                 val dir = if (c.vx >= 0f) 1f else -1f
-                dealDamage(owner, target, c.damage, dir * 195f, -120f, heavy = false)
+                dealDamage(owner, struck, c.damage, dir * 195f, -120f, heavy = false)
                 spawnBurst(c.x, c.y - 55f, Color(0xFFE5E5E5), 10)
                 iter.remove()
                 continue
@@ -920,10 +1262,13 @@ class CombatEngine(
             }
             if (bz.tickTimer <= 0f) {
                 bz.tickTimer = 0.52f
-                val target = if (bz.ownerSlot == 1) enemy else if (isPvpMode) player else enemy
-                val owner = if (bz.ownerSlot == 1) player else (ally ?: enemy)
-                if (target.hp > 0f && abs(target.x - bz.x) <= bz.radius && target.y > -100f) {
-                    dealDamage(owner, target, bz.tickDamage, 0f, 0f, heavy = false)
+                val isHeroZone = bz.ownerSlot == 1 || bz.ownerSlot >= 10 || (isCoopBossMode && bz.ownerSlot == 2)
+                val targets = if (isHeroZone) enemies.filter { it.hp > 0f } else listOf(player)
+                val owner = if (isHeroZone) findHeroBySlot(bz.ownerSlot) else enemy
+                targets.forEach { target ->
+                    if (target.hp > 0f && abs(target.x - bz.x) <= bz.radius && target.y > -100f) {
+                        dealDamage(owner, target, bz.tickDamage, 0f, 0f, heavy = false)
+                    }
                 }
             }
             if (bz.life <= 0f) iter.remove()
@@ -952,24 +1297,24 @@ class CombatEngine(
             }
 
             val targets: List<FighterState> = when {
-                p.ownerSlot == 1 || p.ownerSlot == 2 -> listOf(if (isPvpMode && p.ownerSlot == 2) player else enemy)
-                else -> listOfNotNull(player.takeIf { it.hp > 0f }, ally?.takeIf { it.hp > 0f })
+                p.fromPlayer -> enemies.filter { it.hp > 0f }
+                isPvpMode -> listOf(player)
+                else -> allAliveHeroes()
             }
-            val attacker = when (p.ownerSlot) {
-                1 -> player
-                2 -> ally ?: enemy
-                else -> enemy
-            }
+            val attacker = if (p.fromPlayer) findHeroBySlot(p.ownerSlot) else findEnemyBySlot(p.ownerSlot)
 
             var removed = false
             for (target in targets) {
-                if (!p.hitDelivered && abs(p.x - target.x) < p.radius + 34f && abs(p.y - (target.y - 60f)) < p.radius + 54f) {
+                val targetKey = System.identityHashCode(target)
+                val canHit = if (p.piercing) targetKey !in p.hitTargetIds else !p.hitDelivered
+                if (canHit && abs(p.x - target.x) < p.radius + 34f && abs(p.y - (target.y - 60f)) < p.radius + 54f) {
                     val dir = sign(p.vx).takeIf { it != 0f } ?: 1f
                     dealDamage(attacker, target, p.damage, dir * 210f, 0f, heavy = p.radius >= 22f)
                     if (p.isGenjutsuWave && target.hp > 0f) {
                         target.stunTimer = if (target.isBoss) 0.65f else 1.35f
                         floatingTexts += FloatingText(target.x, target.y - 135f, "GENJUTSU STUN!", Color(0xFFE63946), 0.9f, true)
                     }
+                    p.hitTargetIds.add(targetKey)
                     p.hitDelivered = true
                     if (!p.piercing) {
                         iter.remove()
@@ -997,7 +1342,7 @@ class CombatEngine(
                 explosionRings += ExplosionRing(h.x, -30f, h.radius * 1.45f, Color(0xFFFF4D00), 0.4f, 0.4f)
                 lightningArcs += LightningArc(h.x, -320f, h.x, -10f, Color(0xFFFF0054), 0.24f, 0.24f, Random.nextInt())
                 spawnBurst(h.x, -45f, Color(0xFFFF0054), 22)
-                listOfNotNull(player, ally).forEach { hero ->
+                allAliveHeroes().forEach { hero ->
                     if (hero.hp > 0f && abs(hero.x - h.x) <= h.radius && hero.y > -120f) {
                         val dir = if (hero.x >= h.x) 1f else -1f
                         dealDamage(enemy, hero, h.damage, dir * 280f, -260f, heavy = true)
@@ -1043,10 +1388,12 @@ class CombatEngine(
             defender.vx = knockbackX * 0.35f
         } else {
             soundManager?.playHit()
-            if (attacker.isPlayer) {
+            if (attacker.playerSlot == 1) {
                 currentCombo++
                 comboDecayTimer = 2.4f
                 if (currentCombo > maxComboAchieved) maxComboAchieved = currentCombo
+                attacker.chakra = (attacker.chakra + 6f).coerceAtMost(attacker.maxChakra)
+            } else if (attacker.isPlayer) {
                 attacker.chakra = (attacker.chakra + 6f).coerceAtMost(attacker.maxChakra)
             }
             if (heavy) {

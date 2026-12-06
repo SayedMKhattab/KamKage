@@ -286,6 +286,24 @@ fun RewardsScreen(
                             )
                         }
 
+                        if (summary.newlyUnlockedSquadSlots > 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = KemColors.ChakraCyan.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, KemColors.ChakraCyan),
+                                modifier = Modifier.testTag("rewards_new_squad_badge")
+                            ) {
+                                Text(
+                                    text = strings.newSquadSlotsFmt(summary.newlyUnlockedSquadSlots),
+                                    color = KemColors.ChakraCyan,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
                         Spacer(Modifier.height(10.dp))
 
                         Row(

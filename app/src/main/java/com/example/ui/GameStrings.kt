@@ -183,7 +183,31 @@ data class AppStrings(
     val selectingBadge: String,
     val connectionLostTitle: String,
     val returnLobbyBtn: String,
-    val reconnectingBanner: String
+    val reconnectingBanner: String,
+
+    // Squad & Bijuu Expansion
+    val squadBijuuTab: String,
+    val squadBijuuBadgeFmt: (Int) -> String,
+    val squadBijuuScreenTitle: String,
+    val autoSquadHeader: String,
+    val autoSquadSubFmt: (Int) -> String,
+    val slotPrefix: String,
+    val autoFightTag: String,
+    val emptySlotLabel: String,
+    val unlockAtLevelFmt: (Int) -> String,
+    val tapToAssignLabel: String,
+    val clearSlotBtn: String,
+    val bijuuShrineHeader: String,
+    val targetCharacterLabel: String,
+    val buyBijuuForCharFmt: (Int) -> String,
+    val equipBijuuBtn: String,
+    val equippedBijuuBtn: String,
+    val unequipBijuuBtn: String,
+    val tailsFmt: (Int) -> String,
+    val chapterLabelFmt: (Int, Int) -> String,
+    val jumpCurrentStageBtn: String,
+    val enemiesAliveFmt: (Int, Int) -> String,
+    val newSquadSlotsFmt: (Int) -> String
 )
 
 object GameStrings {
@@ -211,13 +235,13 @@ object GameStrings {
         selectCharacterBtn = "SELECT CHARACTER",
         lockedPrefix = "Locked",
         enterBattleTitle = "ENTER BATTLE",
-        enterBattleSubtitle = "10-STAGE SHINOBI MISSION MAP",
+        enterBattleSubtitle = "500-STAGE SHINOBI MAP (1v1 → 1v5)",
         localMultiplayerTitle = "LOCAL MULTIPLAYER",
         localMultiplayerSubtitle = "Wi-Fi Direct Offline 1v1 & 2P Co-op",
         settingsTitle = "SETTINGS",
         settingsSubtitle = "Sound, Haptics & Difficulty",
-        skillTreeTab = "SKILL TREE",
-        gearUpgradeTab = "GEAR UPGRADE",
+        skillTreeTab = "SKILLS",
+        gearUpgradeTab = "GEAR",
         forgeBadge = "FORGE",
         storeTab = "STORE",
 
@@ -229,8 +253,8 @@ object GameStrings {
         activeShinobiBtn = "Active Shinobi",
         selectShinobiBtn = "Select Shinobi",
 
-        stageMapTitle = "Shinobi Battle Map",
-        stageDragHint = "DRAG SCREEN TO EXPLORE CHAIN (1 → 10) • BOSS EVERY 5 STAGES",
+        stageMapTitle = "500-Stage Shinobi Map",
+        stageDragHint = "BROWSE CHAPTERS (1–500) • 1v2 AT 11 • 1v3 AT 41 • 1v4 AT 101 • 1v5 AT 221",
         clearedFmt = { cleared, total -> "CLEARED $cleared/$total" },
         pwrLabel = "PWR",
         bossStageBadge = "BOSS STAGE",
@@ -351,7 +375,30 @@ object GameStrings {
         selectingBadge = "SELECTING...",
         connectionLostTitle = "CONNECTION LOST",
         returnLobbyBtn = "Return to Local Lobby",
-        reconnectingBanner = "Signal weak — reconnecting..."
+        reconnectingBanner = "Signal weak — reconnecting...",
+
+        squadBijuuTab = "SQUAD & BIJUU",
+        squadBijuuBadgeFmt = { active -> "$active/4" },
+        squadBijuuScreenTitle = "Auto Squad & Tailed Beasts",
+        autoSquadHeader = "AUTO-FIGHTING SQUAD (UP TO 4 ALLIES)",
+        autoSquadSubFmt = { unlocked -> "Unlocked $unlocked/4 slots (After Lv 9, Lv 29, Lv 49 & Lv 100)" },
+        slotPrefix = "SLOT",
+        autoFightTag = "AUTO",
+        emptySlotLabel = "Tap to Assign Shinobi",
+        unlockAtLevelFmt = { req -> "Unlocks at LV $req" },
+        tapToAssignLabel = "Select Shinobi for Slot",
+        clearSlotBtn = "Clear",
+        bijuuShrineHeader = "TAILED BEASTS (BIJUU 1–9 TAILS)",
+        targetCharacterLabel = "Bonding Bijuu For:",
+        buyBijuuForCharFmt = { price -> "Buy ${price}G" },
+        equipBijuuBtn = "Equip",
+        equippedBijuuBtn = "Bonded ✓",
+        unequipBijuuBtn = "Remove",
+        tailsFmt = { t -> "$t-Tail" },
+        chapterLabelFmt = { start, end -> "$start–$end" },
+        jumpCurrentStageBtn = "Current",
+        enemiesAliveFmt = { alive, total -> "$alive/$total FOES" },
+        newSquadSlotsFmt = { count -> "NEW AUTO-SQUAD ALLY UNLOCKED! (+$count)" }
     )
 
     private val AR = AppStrings(
@@ -378,14 +425,14 @@ object GameStrings {
         selectCharacterBtn = "اختر الشخصية",
         lockedPrefix = "مقفلة",
         enterBattleTitle = "ابدأ القتال",
-        enterBattleSubtitle = "خريطة 10 مراحل قتالية",
+        enterBattleSubtitle = "خريطة 500 مرحلة قتالية (1 ضد 1 ← 1 ضد 5)",
         localMultiplayerTitle = "لعب جماعي محلي",
         localMultiplayerSubtitle = "تحدي أوفلاين عبر Wi-Fi Direct 1 ضد 1 أو تعاوني",
         settingsTitle = "الإعدادات",
         settingsSubtitle = "الأصوات والاهتزاز واللغة والصعوبة",
-        skillTreeTab = "شجرة المهارات",
-        gearUpgradeTab = "تطوير العتاد",
-        forgeBadge = "الحدادة",
+        skillTreeTab = "المهارات",
+        gearUpgradeTab = "العتاد",
+        forgeBadge = "حدادة",
         storeTab = "المتجر",
 
         rosterTitle = "قائمة النينجا",
@@ -396,8 +443,8 @@ object GameStrings {
         activeShinobiBtn = "الشخصية النشطة",
         selectShinobiBtn = "اختر المقاتل",
 
-        stageMapTitle = "خريطة مراحل النينجا",
-        stageDragHint = "اسحب الشاشة لاستكشاف السلسلة (1 ← 10) • زعيم كل 5 مراحل",
+        stageMapTitle = "خريطة الـ 500 مرحلة",
+        stageDragHint = "اختر الفصل (1–500) • 1 ضد 2 ثم 1 ضد 3 ثم 1 ضد 4 ثم 1 ضد 5",
         clearedFmt = { cleared, total -> "المنجزة $cleared/$total" },
         pwrLabel = "القوة",
         bossStageBadge = "مرحلة زعيم",
@@ -518,7 +565,30 @@ object GameStrings {
         selectingBadge = "يختار الآن",
         connectionLostTitle = "انقطع الاتصال",
         returnLobbyBtn = "العودة للغرفة",
-        reconnectingBanner = "الشبكة ضعيفة — جاري إعادة الاتصال..."
+        reconnectingBanner = "الشبكة ضعيفة — جاري إعادة الاتصال...",
+
+        squadBijuuTab = "الفريق والبيجو",
+        squadBijuuBadgeFmt = { active -> "$active/4" },
+        squadBijuuScreenTitle = "الفريق الآلي ووحوش البيجو",
+        autoSquadHeader = "الفريق القتالي الآلي (حتى 4 مساعدين)",
+        autoSquadSubFmt = { unlocked -> "المفتوح $unlocked/4 خانات (بعد لفل 9، 29، 49، و 100)" },
+        slotPrefix = "خانة",
+        autoFightTag = "ضرب آلي",
+        emptySlotLabel = "اضغط لاختيار مقاتل",
+        unlockAtLevelFmt = { req -> "يفتح عند مستوى $req" },
+        tapToAssignLabel = "اختر شخصية للخانة",
+        clearSlotBtn = "إزالة",
+        bijuuShrineHeader = "وحوش البيجو (1 إلى 9 ذيول)",
+        targetCharacterLabel = "شراء / ربط البيجو لـ:",
+        buyBijuuForCharFmt = { price -> "شراء ${price} ذ" },
+        equipBijuuBtn = "تجهيز",
+        equippedBijuuBtn = "مرتبط ✓",
+        unequipBijuuBtn = "فك",
+        tailsFmt = { t -> "$t ذيول" },
+        chapterLabelFmt = { start, end -> "$start–$end" },
+        jumpCurrentStageBtn = "الحالية",
+        enemiesAliveFmt = { alive, total -> "$alive/$total أعداء" },
+        newSquadSlotsFmt = { count -> "انضم مقاتل جديد لفريقك القتالي التلقائي! (+$count)" }
     )
 
     fun forLanguage(lang: AppLanguage): AppStrings = when (lang) {
@@ -721,7 +791,12 @@ object GameStrings {
             "stage_8" -> "معبد المانغيكيو القرمزي"
             "stage_9" -> "برج المطر: المسارات الستة"
             "stage_10" -> "وادي النهاية — الكسوف"
-            else -> stage.title
+            else -> {
+                val n = stage.stageNumber
+                val vs = stage.enemyCount
+                if (stage.enemy.isBoss) "زعيم الموجة $n (1 ضد $vs)"
+                else "معركة المرحلة $n (1 ضد $vs)"
+            }
         }
     }
 
@@ -738,7 +813,7 @@ object GameStrings {
             8 -> "رتبة S+"
             9 -> "المسارات الستة"
             10 -> "الزعيم الأخير"
-            else -> stage.difficultyLabel
+            else -> "1 ضد ${stage.enemyCount}"
         }
     }
 

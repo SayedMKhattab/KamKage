@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Wifi
@@ -366,9 +367,14 @@ fun MainMenuScreen(
                         modifier = Modifier.testTag("displayed_character_name")
                     )
 
+                    val bondedBijuu = progress.bijuuForCharacter(browsedHero.id)
+                    val bijuuTag = if (bondedBijuu != null) {
+                        val bName = if (lang == AppLanguage.AR) bondedBijuu.nameAr else bondedBijuu.name
+                        " • $bName (${bondedBijuu.tails}T)"
+                    } else ""
                     Text(
                         text = if (isUnlocked) {
-                            "${strings.levelShort} ${progress.level} • $specialDisplay"
+                            "${strings.levelShort} ${progress.level} • $specialDisplay$bijuuTag"
                         } else {
                             "${strings.lockedPrefix} • $unlockDisplay"
                         },
@@ -517,13 +523,13 @@ fun MainMenuScreen(
                 }
             }
 
-            // BOTTOM: Three Separate Menu Options (SKILL TREE | GEAR UPGRADE | STORE)
+            // BOTTOM: Four Menu Tabs (SKILLS | SQUAD & BIJUU | GEAR | STORE)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 BottomMenuTab(
                     title = strings.skillTreeTab,
@@ -533,6 +539,15 @@ fun MainMenuScreen(
                     testTag = "skill_tree_menu_button",
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigate(GameScreen.SkillTree) }
+                )
+                BottomMenuTab(
+                    title = strings.squadBijuuTab,
+                    badge = strings.squadBijuuBadgeFmt(progress.unlockedSquadSlotCount()),
+                    icon = Icons.Rounded.Pets,
+                    accent = KemColors.ChakraCyan,
+                    testTag = "squad_bijuu_menu_button",
+                    modifier = Modifier.weight(1.18f),
+                    onClick = { onNavigate(GameScreen.SquadAndBijuu) }
                 )
                 BottomMenuTab(
                     title = strings.gearUpgradeTab,
@@ -630,7 +645,7 @@ private fun BottomMenuTab(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -638,22 +653,25 @@ private fun BottomMenuTab(
                 imageVector = icon,
                 contentDescription = title,
                 tint = accent,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(5.dp))
             Text(
                 text = title,
                 color = Color.White,
                 fontWeight = FontWeight.Black,
-                fontSize = 13.sp,
-                letterSpacing = 0.8.sp
+                fontSize = 11.sp,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(5.dp))
             Text(
                 text = badge,
                 color = accent,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 11.sp
+                fontSize = 10.sp,
+                maxLines = 1
             )
         }
     }

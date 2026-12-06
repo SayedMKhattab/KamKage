@@ -29,12 +29,16 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -46,6 +50,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -83,6 +92,7 @@ import com.example.ui.arena.portraitResIdFor
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.ShinobiButton
 import com.example.ui.theme.KemColors
+import kotlinx.coroutines.launch
 
 private data class ChainNodeOffset(
     val xDp: Dp,
@@ -110,9 +120,18 @@ fun StageSelectionScreen(
     onBack: () -> Unit
 ) {
     val playerPower = progress.computeStats().powerRating
-    val totalStars = StageCatalog.stages.sumOf { progress.bestStarsForStage(it.id) }
+    val chapters = remember { StageCatalog.stages.chunked(10) }
+    val currentChapter = (progress.highestUnlockedStageIndex / 10).coerceIn(0, chapters.lastIndex)
+    var selectedChapter by remember(currentChapter) { mutableIntStateOf(currentChapter) }
+    val activeStages = chapters.getOrElse(selectedChapter) { chapters.first() }
+    val totalStars = remember(progress.stageBestStars) {
+        StageCatalog.stages.sumOf { progress.bestStarsForStage(it.id) }
+    }
+    val maxStars = StageCatalog.stages.size * 3
     val hScroll = rememberScrollState()
     val vScroll = rememberScrollState()
+    val chapterListState = rememberLazyListState(initialFirstVisibleItemIndex = currentChapter)
+    val coroutineScope = rememberCoroutineScope()
 
     val pulseAnim = rememberInfiniteTransition(label = "map_medallion_pulse")
     val goldenPulse = pulseAnim.animateFloat(
@@ -138,199 +157,298 @@ fun StageSelectionScreen(
     val strings = GameStrings.forLanguage(lang)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        // User's dedicated Stage Progression Map background artwork
-        Image(
-            painter = painterResource(id = R.drawable.bg_stage_map),
-            contentDescription = "KemKage Ninja World Stage Map",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            // User's dedicated Stage Progression Map background artwork
+            Image(
+                painter = painterResource(id = R.drawable.bg_stage_map),
+                contentDescription = "KemKage Ninja World Stage Map",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
 
-        // Subtle atmospheric gradient scrim for crisp foreground legibility without hiding artwork
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x990A0712),
-                            Color(0x4D0D0916),
-                            Color(0x9909060F)
-                        )
-                    )
-                )
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            ScreenTopBar(title = strings.stageMapTitle, progress = progress, onBack = onBack)
-
-            // Mission summary & drag hint bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0x880B0812))
-                    .padding(horizontal = 16.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PanTool,
-                        contentDescription = null,
-                        tint = KemColors.ChakraCyan,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = strings.stageDragHint,
-                        color = KemColors.ChakraCyan,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 11.sp
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.clearedFmt(progress.defeatedStageIds.size, 10),
-                        color = KemColors.EmeraldWin,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 11.sp
-                    )
-                    Text(
-                        text = "★ $totalStars / 30",
-                        color = KemColors.GoldCoin,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = "${strings.pwrLabel} $playerPower • ${GameStrings.difficultyFullLabel(progress.difficulty, lang)}",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-
-            // Pannable / Drag-scrollable Winding Chain Progression Map
+            // Subtle atmospheric gradient scrim for crisp foreground legibility without hiding artwork
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(hScroll, vScroll) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            hScroll.dispatchRawDelta(-dragAmount.x)
-                            vScroll.dispatchRawDelta(-dragAmount.y)
-                        }
-                    }
-                    .verticalScroll(vScroll)
-            ) {
-                val mapWidth = 2470.dp
-                val mapHeight = 440.dp
-                val nodeWidth = 198.dp
-                val density = LocalDensity.current
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x990A0712),
+                                Color(0x4D0D0916),
+                                Color(0x9909060F)
+                            )
+                        )
+                    )
+            )
 
-                Box(
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            ) {
+                ScreenTopBar(title = strings.stageMapTitle, progress = progress, onBack = onBack)
+
+                // Mission summary & drag hint bar
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(hScroll)
-                        .testTag("stage_progression_map")
+                        .background(Color(0x880B0812))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(mapWidth)
-                            .height(mapHeight)
-                            .padding(vertical = 8.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                    // Winding Chakra Chain Connectors between consecutive stages
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val nodeWpx = with(density) { nodeWidth.toPx() }
-                        val medCenterYOffset = with(density) { 62.dp.toPx() }
+                        Icon(
+                            imageVector = Icons.Rounded.PanTool,
+                            contentDescription = null,
+                            tint = KemColors.ChakraCyan,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = strings.stageDragHint,
+                            color = KemColors.ChakraCyan,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.clearedFmt(progress.defeatedStageIds.size, StageCatalog.stages.size),
+                            color = KemColors.EmeraldWin,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = "★ $totalStars / $maxStars",
+                            color = KemColors.GoldCoin,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = "${strings.pwrLabel} $playerPower",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
 
-                        for (i in 0 until StageCatalog.stages.lastIndex) {
-                            val startCoord = RANDOM_CHAIN_COORDS[i]
-                            val endCoord = RANDOM_CHAIN_COORDS[i + 1]
-
-                            val sx = with(density) { startCoord.xDp.toPx() } + nodeWpx / 2f
-                            val sy = with(density) { startCoord.yDp.toPx() } + medCenterYOffset
-                            val ex = with(density) { endCoord.xDp.toPx() } + nodeWpx / 2f
-                            val ey = with(density) { endCoord.yDp.toPx() } + medCenterYOffset
-
-                            val midX = (sx + ex) / 2f
-                            val curveLift = if (i % 2 == 0) -36f else 36f
-                            val ctrlY = (sy + ey) / 2f + curveLift
-
-                            val path = Path().apply {
-                                moveTo(sx, sy)
-                                quadraticTo(midX, ctrlY, ex, ey)
+                // 50-Chapter Bar (Stages 1–500 in 10-stage groups with 1v1..1v5 labels) + Jump-to-Current
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xAA100C1A))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = KemColors.ChakraPurple.copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, KemColors.ChakraCyan),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable {
+                                selectedChapter = currentChapter
+                                coroutineScope.launch {
+                                    chapterListState.animateScrollToItem(currentChapter)
+                                    hScroll.animateScrollTo(0)
+                                }
                             }
-
-                            val linkUnlocked = (i + 1) <= progress.highestUnlockedStageIndex
-                            val linkColor = if (linkUnlocked) Color(0xFFFFB703) else Color(0xFF5A4E6E)
-
-                            // Outer glow shadow
-                            drawPath(
-                                path = path,
-                                color = if (linkUnlocked) Color(0x66FF7A00) else Color(0x55000000),
-                                style = Stroke(width = 14f, cap = StrokeCap.Round)
-                            )
-                            // Dashed shinobi chain core
-                            drawPath(
-                                path = path,
-                                color = linkColor,
-                                style = Stroke(
-                                    width = 5f,
-                                    cap = StrokeCap.Round,
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f), 0f)
-                                )
+                            .testTag("stage_jump_current_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = KemColors.ChakraCyan, modifier = Modifier.size(13.dp))
+                            Text(
+                                text = strings.jumpCurrentStageBtn,
+                                color = KemColors.ChakraCyan,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.sp
                             )
                         }
                     }
 
-                    // Render all 10 Stage Medallion Nodes at winding random-chain coordinates
-                    StageCatalog.stages.forEachIndexed { idx, stage ->
-                        val coord = RANDOM_CHAIN_COORDS.getOrElse(idx) {
-                            ChainNodeOffset((30 + idx * 240).dp, 120.dp)
+                    LazyRow(
+                        state = chapterListState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stage_chapters_row"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        itemsIndexed(chapters) { chIdx, chStages ->
+                            val firstStage = chStages.first()
+                            val lastStage = chStages.last()
+                            val isSelected = chIdx == selectedChapter
+                            val isUnlocked = firstStage.index <= progress.highestUnlockedStageIndex
+                            val modeTag = lastStage.vsModeBadge
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = when {
+                                    isSelected -> Color(0xFFFF7A00).copy(alpha = 0.28f)
+                                    isUnlocked -> Color(0xFF1A1429)
+                                    else -> Color(0xFF100C18)
+                                },
+                                border = BorderStroke(
+                                    if (isSelected) 1.5.dp else 1.dp,
+                                    when {
+                                        isSelected -> KemColors.GoldCoin
+                                        isUnlocked -> KemColors.ChakraPurple.copy(alpha = 0.7f)
+                                        else -> Color(0xFF342B44)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable {
+                                        selectedChapter = chIdx
+                                        coroutineScope.launch { hScroll.scrollTo(0) }
+                                    }
+                                    .testTag("chapter_tab_$chIdx")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = strings.chapterLabelFmt(firstStage.stageNumber, lastStage.stageNumber),
+                                        color = if (isSelected) KemColors.GoldCoin else if (isUnlocked) Color.White else KemColors.TextSecondary,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp
+                                    )
+                                    Text(
+                                        text = modeTag,
+                                        color = if (lastStage.enemyCount > 1) KemColors.CrimsonRed else KemColors.ChakraCyan,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            }
                         }
-                        val unlocked = stage.isPlayableInCurrentVersion &&
-                            stage.index <= progress.highestUnlockedStageIndex
-                        val defeated = stage.id in progress.defeatedStageIds
-                        val stars = progress.bestStarsForStage(stage.id)
-                        val isPerfectGolden = progress.isPerfectGoldenForStage(stage.id)
-                        val isBossStage = stage.stageNumber % 5 == 0 || stage.enemy.isBoss
+                    }
+                }
 
-                        StageChainMedallionNode(
-                            stage = stage,
-                            language = lang,
-                            strings = strings,
-                            isBossStage = isBossStage,
-                            unlocked = unlocked,
-                            defeated = defeated,
-                            stars = stars,
-                            isPerfectGolden = isPerfectGolden,
-                            goldenPulse = goldenPulse,
-                            bossAuraPulse = bossAuraPulse,
-                            onStartBattle = { onStartBattle(stage) },
+                // Pannable / Drag-scrollable Winding Chain Progression Map for Active 10-Stage Chapter
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(hScroll, vScroll) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                hScroll.dispatchRawDelta(-dragAmount.x)
+                                vScroll.dispatchRawDelta(-dragAmount.y)
+                            }
+                        }
+                        .verticalScroll(vScroll)
+                ) {
+                    val mapWidth = 2470.dp
+                    val mapHeight = 440.dp
+                    val nodeWidth = 198.dp
+                    val density = LocalDensity.current
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(hScroll)
+                            .testTag("stage_progression_map")
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .offset(x = coord.xDp, y = coord.yDp)
-                                .width(nodeWidth)
-                                .testTag("stage_card_${stage.stageNumber}")
-                        )
+                                .width(mapWidth)
+                                .height(mapHeight)
+                                .padding(vertical = 8.dp)
+                        ) {
+                            // Winding Chakra Chain Connectors between consecutive stages in this chapter
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val nodeWpx = with(density) { nodeWidth.toPx() }
+                                val medCenterYOffset = with(density) { 62.dp.toPx() }
+
+                                for (i in 0 until activeStages.lastIndex) {
+                                    val startCoord = RANDOM_CHAIN_COORDS[i]
+                                    val endCoord = RANDOM_CHAIN_COORDS[i + 1]
+
+                                    val sx = with(density) { startCoord.xDp.toPx() } + nodeWpx / 2f
+                                    val sy = with(density) { startCoord.yDp.toPx() } + medCenterYOffset
+                                    val ex = with(density) { endCoord.xDp.toPx() } + nodeWpx / 2f
+                                    val ey = with(density) { endCoord.yDp.toPx() } + medCenterYOffset
+
+                                    val midX = (sx + ex) / 2f
+                                    val curveLift = if (i % 2 == 0) -36f else 36f
+                                    val ctrlY = (sy + ey) / 2f + curveLift
+
+                                    val path = Path().apply {
+                                        moveTo(sx, sy)
+                                        quadraticTo(midX, ctrlY, ex, ey)
+                                    }
+
+                                    val linkUnlocked = activeStages[i + 1].index <= progress.highestUnlockedStageIndex
+                                    val linkColor = if (linkUnlocked) Color(0xFFFFB703) else Color(0xFF5A4E6E)
+
+                                    drawPath(
+                                        path = path,
+                                        color = if (linkUnlocked) Color(0x66FF7A00) else Color(0x55000000),
+                                        style = Stroke(width = 14f, cap = StrokeCap.Round)
+                                    )
+                                    drawPath(
+                                        path = path,
+                                        color = linkColor,
+                                        style = Stroke(
+                                            width = 5f,
+                                            cap = StrokeCap.Round,
+                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f), 0f)
+                                        )
+                                    )
+                                }
+                            }
+
+                            // Render the 10 Stage Medallion Nodes of the Selected Chapter
+                            activeStages.forEachIndexed { localIdx, stage ->
+                                val coord = RANDOM_CHAIN_COORDS.getOrElse(localIdx) {
+                                    ChainNodeOffset((30 + localIdx * 240).dp, 120.dp)
+                                }
+                                val unlocked = stage.isPlayableInCurrentVersion &&
+                                    stage.index <= progress.highestUnlockedStageIndex
+                                val defeated = stage.id in progress.defeatedStageIds
+                                val stars = progress.bestStarsForStage(stage.id)
+                                val isPerfectGolden = progress.isPerfectGoldenForStage(stage.id)
+                                val isBossStage = stage.stageNumber % 5 == 0 || stage.enemy.isBoss
+
+                                StageChainMedallionNode(
+                                    stage = stage,
+                                    language = lang,
+                                    strings = strings,
+                                    isBossStage = isBossStage,
+                                    unlocked = unlocked,
+                                    defeated = defeated,
+                                    stars = stars,
+                                    isPerfectGolden = isPerfectGolden,
+                                    goldenPulse = goldenPulse,
+                                    bossAuraPulse = bossAuraPulse,
+                                    onStartBattle = { onStartBattle(stage) },
+                                    modifier = Modifier
+                                        .offset(x = coord.xDp, y = coord.yDp)
+                                        .width(nodeWidth)
+                                        .testTag("stage_card_${stage.stageNumber}")
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
-    }
-}
 }
 
 @Composable
@@ -407,7 +525,11 @@ private fun StageChainMedallionNode(
                             }
                         ),
                         fontWeight = FontWeight.Black,
-                        fontSize = if (stage.stageNumber >= 10) 32.sp else 38.sp,
+                        fontSize = when {
+                            stage.stageNumber >= 100 -> 22.sp
+                            stage.stageNumber >= 10 -> 28.sp
+                            else -> 38.sp
+                        },
                         shadow = Shadow(
                             color = Color(0xFF09040C),
                             offset = Offset(2f, 3f),
@@ -420,12 +542,12 @@ private fun StageChainMedallionNode(
                 )
             }
 
-            // Boss Badge atop every 5th stage
-            if (isBossStage) {
+            // Boss Badge or Multi-Enemy Mode Badge (1v2..1v5) atop Medallion
+            if (isBossStage || stage.enemyCount > 1) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xE6B00020),
-                    border = BorderStroke(1.dp, KemColors.GoldCoin),
+                    color = if (isBossStage) Color(0xE6B00020) else Color(0xE61C1430),
+                    border = BorderStroke(1.dp, if (isBossStage) KemColors.GoldCoin else KemColors.ChakraCyan),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .offset(y = (-6).dp)
@@ -435,18 +557,27 @@ private fun StageChainMedallionNode(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Whatshot,
-                            contentDescription = "Boss Stage",
-                            tint = Color(0xFFFFEA00),
-                            modifier = Modifier.size(11.dp)
-                        )
+                        if (isBossStage) {
+                            Icon(
+                                imageVector = Icons.Rounded.Whatshot,
+                                contentDescription = "Boss Stage",
+                                tint = Color(0xFFFFEA00),
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                        val topText = when {
+                            stage.stageNumber == 500 -> "500 • ${stage.vsModeBadge}"
+                            stage.stageNumber == 10 -> strings.finalBossBadge
+                            isBossStage && stage.enemyCount > 1 -> "${strings.bossStageBadge} • ${stage.vsModeBadge}"
+                            isBossStage -> strings.bossStageBadge
+                            else -> if (language == AppLanguage.AR) "1 ضد ${stage.enemyCount}" else "1 vs ${stage.enemyCount}"
+                        }
                         Text(
-                            text = if (stage.stageNumber == 10) strings.finalBossBadge else strings.bossStageBadge,
-                            color = Color(0xFFFFF59D),
+                            text = topText,
+                            color = if (isBossStage) Color(0xFFFFF59D) else KemColors.ChakraCyan,
                             fontWeight = FontWeight.Black,
                             fontSize = 9.sp,
-                            letterSpacing = if (language == AppLanguage.EN) 0.8.sp else 0.sp
+                            letterSpacing = if (language == AppLanguage.EN) 0.6.sp else 0.sp
                         )
                     }
                 }

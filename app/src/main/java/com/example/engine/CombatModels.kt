@@ -61,7 +61,11 @@ data class FighterState(
     var superArmor: Boolean = false,
     var bossPhase: Int = 1,
     val behaviorType: EnemyBehaviorType = EnemyBehaviorType.ANBU_RUSHER,
-    val isBoss: Boolean = false
+    val isBoss: Boolean = false,
+    val bijuuId: String? = null,
+    val bijuuTails: Int = 0,
+    val bijuuColor: Color? = null,
+    var bijuuBombCooldown: Float = 4.2f
 ) {
     val isGrounded: Boolean get() = y >= 0f
 }
@@ -80,7 +84,8 @@ data class Projectile(
     var life: Float,
     val piercing: Boolean = false,
     var hitDelivered: Boolean = false,
-    val isGenjutsuWave: Boolean = false
+    val isGenjutsuWave: Boolean = false,
+    val hitTargetIds: MutableSet<Int> = mutableSetOf()
 )
 
 data class ShadowClone(
@@ -185,4 +190,10 @@ data class CombatInputState(
     val blockHeld: Boolean = false,
     val dodgePressed: Boolean = false,
     val transformPressed: Boolean = false
+)
+
+data class SquadCompanionSpec(
+    val character: com.example.data.CharacterTemplate,
+    val stats: com.example.data.ComputedPlayerStats,
+    val bijuu: com.example.data.BijuuBeast? = null
 )

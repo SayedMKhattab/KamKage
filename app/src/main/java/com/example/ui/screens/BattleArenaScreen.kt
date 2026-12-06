@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -227,8 +228,9 @@ fun BattleArenaScreen(
                                 fontWeight = FontWeight.Black,
                                 fontSize = 20.sp
                             )
+                            val vsSuffix = if (stage.enemyCount > 1) " • ${stage.vsModeBadge}" else ""
                             Text(
-                                text = "${GameStrings.stageTitle(stage, language)} • ${GameStrings.enemyName(stage.enemy, language)}",
+                                text = "${GameStrings.stageTitle(stage, language)} • ${GameStrings.enemyName(stage.enemy, language)}$vsSuffix",
                                 color = KemColors.TextSecondary,
                                 fontSize = 12.sp
                             )
@@ -263,9 +265,12 @@ private fun BattleHud(
     val tick = frameTick
     val strings = GameStrings.forLanguage(language)
 
+    val activeEnemy = engine.enemies.firstOrNull { it.hp > 0f } ?: engine.enemy
+    val aliveEnemiesCount = engine.enemies.count { it.hp > 0f }
+
     val pHpFrac = (engine.player.hp / engine.player.maxHp).coerceIn(0f, 1f)
     val pCkFrac = (engine.player.chakra / engine.player.maxChakra).coerceIn(0f, 1f)
-    val eHpFrac = (engine.enemy.hp / engine.enemy.maxHp).coerceIn(0f, 1f)
+    val eHpFrac = (activeEnemy.hp / activeEnemy.maxHp).coerceIn(0f, 1f)
 
     Column(
         modifier = Modifier
@@ -280,15 +285,41 @@ private fun BattleHud(
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     val pName = GameStrings.heroName(engine.playerCharacter, language)
-                    Text(
-                        text = if (language == AppLanguage.EN) pName.uppercase() else pName,
-                        color = KemColors.TextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.EN) pName.uppercase() else pName,
+                            color = KemColors.TextPrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (engine.player.bijuuTails > 0) {
+                            val playerBijuuTint = engine.player.bijuuColor ?: KemColors.GoldCoin
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = playerBijuuTint.copy(alpha = 0.28f),
+                                border = BorderStroke(1.dp, playerBijuuTint),
+                                modifier = Modifier.testTag("player_bijuu_badge")
+                            ) {
+                                Text(
+                                    text = "${engine.player.bijuuTails}T",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 8.sp,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = "${engine.player.hp.toInt()} / ${engine.player.maxHp.toInt()}",
                         color = KemColors.CrimsonRed,
@@ -329,6 +360,67 @@ private fun BattleHud(
                         fontSize = 10.sp
                     )
                 }
+                if (engine.squadAllies.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("squad_ally_hud_row"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        engine.squadAllies.forEach { allyFighter ->
+                            val aFrac = (allyFighter.hp / allyFighter.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            val localizedAlly = GameStrings.heroName(allyFighter.characterId, allyFighter.name, language)
+                            val shortAlly = localizedAlly.substringBefore(" ")
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0x99120E1D))
+                                    .border(
+                                        0.8.dp,
+                                        if (allyFighter.hp > 0f) KemColors.ChakraCyan.copy(alpha = 0.65f) else Color(0xFF423A4F),
+                                        RoundedCornerShape(5.dp)
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = shortAlly,
+                                        color = if (allyFighter.hp > 0f) Color.White else Color(0xFF7D748B),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 8.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (allyFighter.bijuuTails > 0) {
+                                        Text(
+                                            text = "${allyFighter.bijuuTails}T",
+                                            color = allyFighter.bijuuColor ?: KemColors.GoldCoin,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 7.sp
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(1.dp))
+                                LinearProgressIndicator(
+                                    progress = { aFrac },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp)),
+                                    color = KemColors.ChakraCyan,
+                                    trackColor = Color(0xAA1F1324)
+                                )
+                            }
+                        }
+                    }
+                }
                 if (engine.currentCombo >= 2) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -356,7 +448,7 @@ private fun BattleHud(
                     Icon(Icons.Rounded.Pause, contentDescription = strings.battlePausedTitle, tint = Color.White)
                 }
                 Text(
-                    text = strings.vsLabel,
+                    text = if (stage.enemyCount > 1) stage.vsModeBadge else strings.vsLabel,
                     color = KemColors.CrimsonRed,
                     fontWeight = FontWeight.Black,
                     fontSize = 11.sp
@@ -366,20 +458,29 @@ private fun BattleHud(
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${engine.enemy.hp.toInt()} / ${engine.enemy.maxHp.toInt()}",
-                        color = if (stage.enemy.isBoss) KemColors.BloodRed else KemColors.NeonViolet,
+                        text = "${activeEnemy.hp.toInt()} / ${activeEnemy.maxHp.toInt()}",
+                        color = if (activeEnemy.isBoss) KemColors.BloodRed else KemColors.NeonViolet,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
                     )
-                    val eName = GameStrings.enemyName(stage.enemy, language)
+                    val eName = GameStrings.heroName(activeEnemy.characterId, activeEnemy.name, language)
                     Text(
-                        text = if (stage.enemy.isBoss) "${strings.bossPrefix}: ${if (language == AppLanguage.EN) eName.uppercase() else eName}" else if (language == AppLanguage.EN) eName.uppercase() else eName,
-                        color = if (stage.enemy.isBoss) KemColors.GoldCoin else KemColors.TextPrimary,
+                        text = if (activeEnemy.isBoss) {
+                            "${strings.bossPrefix}: ${if (language == AppLanguage.EN) eName.uppercase() else eName}"
+                        } else if (language == AppLanguage.EN) {
+                            eName.uppercase()
+                        } else {
+                            eName
+                        },
+                        color = if (activeEnemy.isBoss) KemColors.GoldCoin else KemColors.TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(Modifier.height(3.dp))
@@ -387,14 +488,43 @@ private fun BattleHud(
                     progress = { eHpFrac },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (stage.enemy.isBoss) 14.dp else 11.dp)
+                        .height(if (activeEnemy.isBoss) 14.dp else 11.dp)
                         .clip(RoundedCornerShape(5.dp)),
-                    color = if (stage.enemy.isBoss) KemColors.BloodRed else KemColors.ChakraPurple,
+                    color = if (activeEnemy.isBoss) KemColors.BloodRed else KemColors.ChakraPurple,
                     trackColor = Color(0xAA1F1324)
                 )
-                if (engine.enemy.isBoss) {
+                if (engine.enemies.size > 1) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("enemies_alive_badge"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.enemiesAliveFmt(aliveEnemiesCount, engine.enemies.size),
+                            color = KemColors.GoldCoin,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 9.sp
+                        )
+                        engine.enemies.forEach { foe ->
+                            val frac = (foe.hp / foe.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            LinearProgressIndicator(
+                                progress = { frac },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp)),
+                                color = if (foe.isBoss) KemColors.GoldCoin else KemColors.BloodRed,
+                                trackColor = Color(0xAA1B1429)
+                            )
+                        }
+                    }
+                }
+                if (activeEnemy.isBoss) {
                     Text(
-                        text = if (engine.enemy.bossPhase == 2) strings.phase2Text else "${strings.phase1Prefix} • ${GameStrings.enemyTitle(stage.enemy, language)}",
+                        text = if (activeEnemy.bossPhase == 2) strings.phase2Text else "${strings.phase1Prefix} • ${GameStrings.enemyTitle(stage.enemy, language)}",
                         color = KemColors.BloodRed,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp

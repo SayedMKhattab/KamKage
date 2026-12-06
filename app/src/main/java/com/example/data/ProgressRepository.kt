@@ -158,6 +158,64 @@ class ProgressRepository(private val context: Context) {
         return true
     }
 
+    fun assignSquadMember(slotIndex: Int, characterId: String?): Boolean {
+        val cur = _progress.value
+        if (!SquadRules.isSlotUnlocked(slotIndex, cur.level)) return false
+        val maxSlots = SquadRules.unlockedSlotsForLevel(cur.level)
+        val list = cur.squadMemberIds.toMutableList()
+        while (list.size < maxSlots) {
+            list.add("")
+        }
+        if (characterId == null) {
+            list[slotIndex] = ""
+            commitAndSave(cur.copy(squadMemberIds = list.filter { it.isNotBlank() }))
+            return true
+        }
+        val hero = CharacterCatalog.getById(characterId)
+        if (!hero.isUnlockedFor(cur)) return false
+        val existingIdx = list.indexOf(hero.id)
+        if (existingIdx >= 0 && existingIdx != slotIndex) {
+            list[existingIdx] = list[slotIndex]
+        }
+        list[slotIndex] = hero.id
+        commitAndSave(cur.copy(squadMemberIds = list.filter { it.isNotBlank() }.take(4)))
+        return true
+    }
+
+    fun buyAndAssignBijuu(beast: BijuuBeast, characterId: String): Boolean {
+        val cur = _progress.value
+        val hero = CharacterCatalog.getById(characterId)
+        val alreadyOwned = beast.id in cur.ownedBijuuIds
+        if (!alreadyOwned && cur.gold < beast.priceGold) return false
+        val newGold = if (alreadyOwned) cur.gold else cur.gold - beast.priceGold
+        val newOwned = cur.ownedBijuuIds + beast.id
+        val newAssigned = cur.assignedBijuuByCharacter.toMutableMap().apply {
+            put(hero.id, beast.id)
+        }
+        commitAndSave(
+            cur.copy(
+                gold = newGold,
+                ownedBijuuIds = newOwned,
+                assignedBijuuByCharacter = newAssigned
+            )
+        )
+        return true
+    }
+
+    fun assignBijuuToCharacter(characterId: String, bijuuId: String?): Boolean {
+        val cur = _progress.value
+        val hero = CharacterCatalog.getById(characterId)
+        val newAssigned = cur.assignedBijuuByCharacter.toMutableMap()
+        if (bijuuId == null) {
+            newAssigned.remove(hero.id)
+        } else {
+            if (bijuuId !in cur.ownedBijuuIds) return false
+            newAssigned[hero.id] = bijuuId
+        }
+        commitAndSave(cur.copy(assignedBijuuByCharacter = newAssigned))
+        return true
+    }
+
     fun recordBattleOutcome(
         stage: StageConfig,
         victory: Boolean,
@@ -232,6 +290,31 @@ class ProgressRepository(private val context: Context) {
             }
         }
 
+        val oldSlots = SquadRules.unlockedSlotsForLevel(oldLevel)
+        val newSlots = SquadRules.unlockedSlotsForLevel(newLevel)
+        val newlyUnlockedSquadSlots = (newSlots - oldSlots).coerceAtLeast(0)
+        val updatedSquad = cur.squadMemberIds.toMutableList()
+        if (updatedSquad.size < newSlots) {
+            val candidates = CharacterCatalog.playableCharacters
+                .filter { it.id in updatedChars || it.isUnlockedFor(tempProgressForUnlock) }
+                .map { it.id }
+                .filter { it != cur.selectedCharacterId && it !in updatedSquad }
+            for (candId in candidates) {
+                if (updatedSquad.size >= newSlots) break
+                updatedSquad.add(candId)
+            }
+            // Fallback if player unlocked fewer unique characters than unlocked slots
+            val fallbackPool = CharacterCatalog.playableCharacters
+                .filter { it.id in updatedChars || it.isUnlockedFor(tempProgressForUnlock) }
+                .map { it.id }
+            var fbIdx = 0
+            while (updatedSquad.size < newSlots && fallbackPool.isNotEmpty()) {
+                val pick = fallbackPool[fbIdx % fallbackPool.size]
+                updatedSquad.add(pick)
+                fbIdx++
+            }
+        }
+
         val updated = cur.copy(
             level = newLevel,
             xp = newXp,
@@ -242,7 +325,8 @@ class ProgressRepository(private val context: Context) {
             defeatedStageIds = updatedDefeated,
             stageBestStars = updatedStars,
             stagePerfectStars = updatedPerfect,
-            totalWins = if (victory) cur.totalWins + 1 else cur.totalWins
+            totalWins = if (victory) cur.totalWins + 1 else cur.totalWins,
+            squadMemberIds = updatedSquad.take(4)
         )
         commitAndSave(updated)
 
@@ -261,6 +345,7 @@ class ProgressRepository(private val context: Context) {
             skillPointsGained = spGained,
             unlockedNextStageTitle = nextUnlockedTitle,
             newlyUnlockedCharacters = newlyUnlockedNames,
+            newlyUnlockedSquadSlots = newlyUnlockedSquadSlots,
             maxCombo = maxCombo,
             stageIndex = stage.index
         )
@@ -326,6 +411,11 @@ class ProgressRepository(private val context: Context) {
         obj.put("hapticsEnabled", p.hapticsEnabled)
         obj.put("difficulty", p.difficulty.name)
         obj.put("language", p.language.name)
+        obj.put("squadMemberIds", JSONArray(p.squadMemberIds))
+        obj.put("ownedBijuuIds", JSONArray(p.ownedBijuuIds.toList()))
+        val bijuuMapObj = JSONObject()
+        p.assignedBijuuByCharacter.forEach { (k, v) -> bijuuMapObj.put(k, v) }
+        obj.put("assignedBijuuByCharacter", bijuuMapObj)
         return obj.toString()
     }
 
@@ -405,6 +495,35 @@ class ProgressRepository(private val context: Context) {
             val langName = obj.optString("language", AppLanguage.EN.name)
             val lang = runCatching { AppLanguage.valueOf(langName) }.getOrDefault(AppLanguage.EN)
 
+            val squadList = mutableListOf<String>()
+            val squadArr = obj.optJSONArray("squadMemberIds")
+            if (squadArr != null) {
+                for (i in 0 until squadArr.length()) {
+                    val sid = squadArr.optString(i, "")
+                    if (sid.isNotBlank()) squadList.add(sid)
+                }
+            }
+
+            val ownedBijuu = mutableSetOf<String>()
+            val bijuuArr = obj.optJSONArray("ownedBijuuIds")
+            if (bijuuArr != null) {
+                for (i in 0 until bijuuArr.length()) {
+                    val bid = bijuuArr.optString(i, "")
+                    if (bid.isNotBlank()) ownedBijuu.add(bid)
+                }
+            }
+
+            val bijuuMap = mutableMapOf<String, String>()
+            val bijuuMapObj = obj.optJSONObject("assignedBijuuByCharacter")
+            if (bijuuMapObj != null) {
+                val keys = bijuuMapObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = bijuuMapObj.optString(k, "")
+                    if (v.isNotBlank()) bijuuMap[k] = v
+                }
+            }
+
             PlayerProgress(
                 profileCreated = profileCreated,
                 playerName = if (profileCreated && savedName.isBlank()) "Shinobi" else savedName,
@@ -430,7 +549,10 @@ class ProgressRepository(private val context: Context) {
                 soundEnabled = obj.optBoolean("soundEnabled", true),
                 hapticsEnabled = obj.optBoolean("hapticsEnabled", true),
                 difficulty = diff,
-                language = lang
+                language = lang,
+                squadMemberIds = squadList.take(4),
+                ownedBijuuIds = ownedBijuu,
+                assignedBijuuByCharacter = bijuuMap
             )
         } catch (_: Exception) {
             PlayerProgress()

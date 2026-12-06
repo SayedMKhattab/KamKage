@@ -39,6 +39,7 @@ import com.example.ui.screens.MultiplayerBattleScreen
 import com.example.ui.screens.RewardsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SkillTreeScreen
+import com.example.ui.screens.SquadAndBijuuScreen
 import com.example.ui.screens.StageSelectionScreen
 import com.example.ui.theme.KemKageTheme
 
@@ -180,6 +181,15 @@ class MainActivity : ComponentActivity() {
                                 onUpdateDifficulty = { vm.updateSettings(difficulty = it) },
                                 onUpdateLanguage = { vm.updateSettings(language = it) },
                                 onResetSave = vm::resetProgress,
+                                onBack = { vm.navigateTo(GameScreen.MainMenu) }
+                            )
+                        }
+                        is GameScreen.SquadAndBijuu -> {
+                            SquadAndBijuuScreen(
+                                progress = progress,
+                                onAssignSquadMember = vm::assignSquadMember,
+                                onBuyAndAssignBijuu = vm::buyAndAssignBijuu,
+                                onUnequipBijuu = vm::unequipBijuu,
                                 onBack = { vm.navigateTo(GameScreen.MainMenu) }
                             )
                         }

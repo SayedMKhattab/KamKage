@@ -32,7 +32,7 @@ class MultiplayerBattleCoordinator(
     private var queuedClientActions = CombatInputState()
 
     val stage: StageConfig = if (lobbyState.mode == MultiplayerMode.COOP_2P_BOSS) {
-        StageCatalog.stages.last() // Final Boss Madara, Eclipse Summit
+        StageCatalog.stages[9] // Stage 10 Final Boss Madara, Eclipse Summit
     } else {
         StageCatalog.stages[7] // Crimson Mangekyo Shrine for 1v1 PvP
     }

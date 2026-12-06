@@ -847,11 +847,16 @@ data class StageConfig(
     val rewardXp: Int,
     val rewardPreview: String,
     val isPlayableInCurrentVersion: Boolean,
-    val enemy: EnemyConfig
-)
+    val enemy: EnemyConfig,
+    val extraEnemies: List<EnemyConfig> = emptyList()
+) {
+    val allEnemies: List<EnemyConfig> get() = listOf(enemy) + extraEnemies
+    val enemyCount: Int get() = 1 + extraEnemies.size
+    val vsModeBadge: String get() = "1v$enemyCount"
+}
 
 object StageCatalog {
-    val stages: List<StageConfig> = listOf(
+    private val starterStages: List<StageConfig> = listOf(
         StageConfig(
             index = 0,
             stageNumber = 1,
@@ -1153,6 +1158,8 @@ object StageCatalog {
             )
         )
     )
+
+    val stages: List<StageConfig> = StageGenerator.generate500Stages(starterStages)
 }
 
 fun calculateBattleStarRating(victory: Boolean, remainingHp: Float, maxHp: Float): Pair<Int, Boolean> {
@@ -1196,7 +1203,10 @@ data class PlayerProgress(
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val difficulty: GameDifficulty = GameDifficulty.CHUNIN,
-    val language: AppLanguage = AppLanguage.EN
+    val language: AppLanguage = AppLanguage.EN,
+    val squadMemberIds: List<String> = emptyList(),
+    val ownedBijuuIds: Set<String> = emptySet(),
+    val assignedBijuuByCharacter: Map<String, String> = emptyMap()
 ) {
     fun xpToNextLevel(): Int = 100 + (level - 1) * 75
 
@@ -1206,8 +1216,21 @@ data class PlayerProgress(
 
     fun isPerfectGoldenForStage(stageId: String): Boolean = stageId in stagePerfectStars
 
-    fun computeStats(): ComputedPlayerStats {
-        val hero = CharacterCatalog.getById(selectedCharacterId)
+    fun unlockedSquadSlotCount(): Int = SquadRules.unlockedSlotsForLevel(level)
+
+    fun bijuuForCharacter(characterId: String = selectedCharacterId): BijuuBeast? =
+        BijuuCatalog.getById(assignedBijuuByCharacter[characterId])
+
+    fun activeSquadCharacterIds(): List<String> {
+        val slots = unlockedSquadSlotCount()
+        if (slots <= 0) return emptyList()
+        return squadMemberIds
+            .take(slots)
+            .filter { it in unlockedCharacterIds || CharacterCatalog.getById(it).isUnlockedFor(this) }
+    }
+
+    fun computeStats(characterId: String = selectedCharacterId): ComputedPlayerStats {
+        val hero = CharacterCatalog.getById(characterId)
         val weapon = EquipmentCatalog.getById(equippedWeaponId)
         val armor = EquipmentCatalog.getById(equippedArmorId)
         val talisman = EquipmentCatalog.getById(equippedTalismanId)
@@ -1235,6 +1258,13 @@ data class PlayerProgress(
         if ("chk_2" in unlockedSkillIds) {
             maxChakra += 40
             chakraRegen *= 1.5f
+        }
+
+        bijuuForCharacter(hero.id)?.let { beast ->
+            maxHp = (maxHp * (1f + beast.hpBonusPct)).toInt()
+            attack = (attack * (1f + beast.atkBonusPct)).toInt()
+            defense = (defense * (1f + beast.defBonusPct)).toInt()
+            chakraRegen += beast.chakraRegenBonus
         }
 
         return ComputedPlayerStats(
@@ -1289,6 +1319,7 @@ data class BattleRewardSummary(
     val skillPointsGained: Int,
     val unlockedNextStageTitle: String?,
     val newlyUnlockedCharacters: List<String> = emptyList(),
+    val newlyUnlockedSquadSlots: Int = 0,
     val maxCombo: Int,
     val stageIndex: Int
 )

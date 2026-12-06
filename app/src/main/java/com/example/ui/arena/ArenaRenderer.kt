@@ -221,11 +221,34 @@ fun BattleArenaCanvas(
             drawPlayableCharacter(cloneFighter, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH, alpha = 0.78f)
         }
 
-        // 5. Fighters: Enemy/Opponent P2, Co-op Ally (if present), and Player 1
+        // 5. Fighters: All Enemies, Squad Allies, Co-op Ally (if present), and Player 1
         if (engine.isPvpMode) {
             drawPlayableCharacter(engine.enemy, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
         } else {
-            drawEnemyFighter(engine.enemy, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
+            engine.enemies.forEach { eFighter ->
+                drawEnemyFighter(eFighter, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
+                if (engine.enemies.size > 1 && eFighter.hp > 0f) {
+                    drawMiniHpBar(
+                        f = eFighter,
+                        offsetX = worldOffsetX,
+                        offsetY = worldOffsetY,
+                        heightPx = if (eFighter.isBoss) bossFighterH else baseFighterH,
+                        barColor = if (eFighter.isBoss) Color(0xFFFF1744) else Color(0xFFE63946)
+                    )
+                }
+            }
+        }
+        engine.squadAllies.forEach { saFighter ->
+            drawPlayableCharacter(saFighter, graphics, worldOffsetX, worldOffsetY, baseFighterH * 0.92f, bossFighterH * 0.92f)
+            if (saFighter.hp > 0f) {
+                drawMiniHpBar(
+                    f = saFighter,
+                    offsetX = worldOffsetX,
+                    offsetY = worldOffsetY,
+                    heightPx = baseFighterH * 0.92f,
+                    barColor = Color(0xFF4CC9F0)
+                )
+            }
         }
         engine.ally?.let { allyFighter ->
             drawPlayableCharacter(allyFighter, graphics, worldOffsetX, worldOffsetY, baseFighterH, bossFighterH)
@@ -516,6 +539,18 @@ private fun DrawScope.drawPlayableCharacter(
     if (spriteBitmap != null) {
         drawGroundShadow(sx, offsetY, f.y, renderScale * 0.92f)
 
+        if (f.bijuuTails > 0 && f.hp > 0f) {
+            drawBijuuTailsAndAura(
+                sx = sx,
+                sy = sy,
+                animTime = f.animTime,
+                facingRight = f.facingRight,
+                tails = f.bijuuTails,
+                beastColor = f.bijuuColor ?: f.accentColor,
+                scale = renderScale * 0.95f
+            )
+        }
+
         if (f.isTransformed) {
             drawChakraAura(sx, sy, f.animTime, f.accentColor, f.bodyColor, renderScale * 0.95f)
         } else if (f.actionState in setOf(FighterActionState.SPECIAL, FighterActionState.TECHNIQUE, FighterActionState.ULTIMATE)) {
@@ -738,6 +773,86 @@ private fun DrawScope.drawChakraAura(
             radius = 5f * scale
         )
     }
+}
+
+private fun DrawScope.drawBijuuTailsAndAura(
+    sx: Float,
+    sy: Float,
+    animTime: Float,
+    facingRight: Boolean,
+    tails: Int,
+    beastColor: Color,
+    scale: Float
+) {
+    val backDir = if (facingRight) -1f else 1f
+    val rootX = sx + backDir * 8f * scale
+    val rootY = sy - 38f * scale
+
+    // Radiant beast cloak glow
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(beastColor.copy(alpha = 0.45f), Color.Transparent),
+            center = Offset(sx, sy - 58f * scale),
+            radius = 94f * scale
+        ),
+        center = Offset(sx, sy - 58f * scale),
+        radius = 94f * scale
+    )
+
+    val count = tails.coerceIn(1, 9)
+    val startSpread = -0.78f
+    val endSpread = 0.55f
+    for (i in 0 until count) {
+        val frac = if (count == 1) 0.5f else i.toFloat() / (count - 1).toFloat()
+        val baseAngle = startSpread + (endSpread - startSpread) * frac
+        val sway = sin(animTime * 6.5f + i * 0.85f) * 14f * scale
+        val tailLen = (68f + (i % 2) * 14f) * scale
+        val midX = rootX + backDir * cos(baseAngle) * (tailLen * 0.52f)
+        val midY = rootY + sin(baseAngle) * (tailLen * 0.52f) + sway * 0.5f - 14f * scale
+        val tipX = rootX + backDir * cos(baseAngle) * tailLen + backDir * 10f * scale
+        val tipY = rootY + sin(baseAngle) * tailLen + sway - 22f * scale
+
+        val tailPath = Path().apply {
+            moveTo(rootX, rootY)
+            quadraticTo(midX, midY, tipX, tipY)
+        }
+        drawPath(
+            path = tailPath,
+            color = beastColor.copy(alpha = 0.52f),
+            style = Stroke(width = 13f * scale, cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = tailPath,
+            color = Color(0xFFFFF3B0).copy(alpha = 0.85f),
+            style = Stroke(width = 4.5f * scale, cap = StrokeCap.Round)
+        )
+    }
+}
+
+private fun DrawScope.drawMiniHpBar(
+    f: FighterState,
+    offsetX: Float,
+    offsetY: Float,
+    heightPx: Float,
+    barColor: Color
+) {
+    val sx = f.x + offsetX
+    val topY = f.y + offsetY - heightPx - 14f
+    val barW = 74f
+    val barH = 8f
+    val frac = (f.hp / f.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    drawRoundRect(
+        color = Color(0xCC0D0A14),
+        topLeft = Offset(sx - barW / 2f - 1.5f, topY - 1.5f),
+        size = Size(barW + 3f, barH + 3f),
+        cornerRadius = CornerRadius(4f, 4f)
+    )
+    drawRoundRect(
+        color = barColor,
+        topLeft = Offset(sx - barW / 2f, topY),
+        size = Size(barW * frac, barH),
+        cornerRadius = CornerRadius(3f, 3f)
+    )
 }
 
 private fun DrawScope.drawDefensiveOverlays(
