@@ -131,7 +131,7 @@ fun CharacterSelectionScreen(
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(width = 84.dp, height = 96.dp)
+                                                .size(width = 96.dp, height = 108.dp)
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .background(Color(0xFF14101D))
                                                 .border(
@@ -146,7 +146,6 @@ fun CharacterSelectionScreen(
                                                 contentScale = ContentScale.Fit,
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .padding(2.dp)
                                                     .alpha(if (isUnlocked) 1f else 0.45f)
                                             )
                                             if (!isUnlocked) {

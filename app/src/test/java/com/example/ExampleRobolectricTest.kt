@@ -42,6 +42,9 @@ import com.example.multiplayer.MultiplayerMode
 import com.example.multiplayer.MultiplayerRole
 import com.example.ui.GameScreen
 import com.example.ui.GearScreenMode
+import com.example.ui.arena.ArenaGraphicBundle
+import com.example.ui.arena.portraitResIdFor
+import com.example.ui.arena.rememberArenaGraphicBundle
 import com.example.ui.screens.BattleArenaScreen
 import com.example.ui.screens.CharacterCreationScreen
 import com.example.ui.screens.CharacterSelectionScreen
@@ -678,5 +681,43 @@ class ExampleRobolectricTest {
             "Movement joystick (${joystickBounds.left}) must stay strictly LEFT of attack button (${attackBounds.left})",
             joystickBounds.left < attackBounds.left
         )
+    }
+
+    @Test
+    fun `all 15 playable characters load clean portraits and bundled combat sprites across states`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var capturedBundle: ArenaGraphicBundle? = null
+        composeRule.setContent {
+            capturedBundle = rememberArenaGraphicBundle(null)
+        }
+        composeRule.waitForIdle()
+
+        val bundle = requireNotNull(capturedBundle) { "ArenaGraphicBundle should be initialized" }
+        val statesToCheck = listOf(
+            FighterActionState.IDLE,
+            FighterActionState.RUN,
+            FighterActionState.JUMP,
+            FighterActionState.ATTACK_1,
+            FighterActionState.SPECIAL,
+            FighterActionState.VICTORY
+        )
+        assertTrue(
+            "Expected 15 Naruto characters plus Kaelen",
+            CharacterCatalog.playableCharacters.size == 16
+        )
+        CharacterCatalog.playableCharacters.forEach { hero ->
+            val portrait = BitmapFactory.decodeResource(context.resources, portraitResIdFor(hero.id))
+            assertNotNull("Portrait for ${hero.id} should decode cleanly", portrait)
+            assertTrue("Portrait dimensions should be valid", portrait.width > 0 && portrait.height > 0)
+            if (hero.id != "kaelen") {
+                assertTrue("Sheet portrait width for ${hero.id} should be >= 200", portrait.width >= 200)
+            }
+
+            statesToCheck.forEach { state ->
+                val sprite = bundle.spriteForCharacter(hero.id, state, moveSpeedAbs = 250f, maxMoveSpeed = 300f)
+                assertNotNull("Combat sprite for ${hero.id} in $state must not be null", sprite)
+                assertTrue("Sprite for ${hero.id} should have valid size", sprite!!.width > 0 && sprite.height > 0)
+            }
+        }
     }
 }
