@@ -640,6 +640,7 @@ class ExampleRobolectricTest {
         runBlocking { repo.persistNow(arabicProgress) }
         repo.resetProgress()
         assertEquals(AppLanguage.AR, repo.progress.value.language)
+        runBlocking { repo.persistNow(PlayerProgress()) }
     }
 
     @Test
@@ -691,7 +692,7 @@ class ExampleRobolectricTest {
                 KemKageTheme {
                     CharacterSelectionScreen(
                         progress = arabicProgress,
-                        onSelectCharacter = { true },
+                        onSelectCharacter = {},
                         onBack = {}
                     )
                 }

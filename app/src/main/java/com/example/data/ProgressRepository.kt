@@ -28,9 +28,13 @@ class ProgressRepository(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val persistMutex = Mutex()
+    private val stateLock = Any()
 
     @Volatile
     private var hasLocalMutation = false
+
+    @Volatile
+    private var latestSnapshotToSave: String? = null
 
     private val _progress = MutableStateFlow(PlayerProgress())
     val progress: StateFlow<PlayerProgress> = _progress.asStateFlow()
@@ -45,34 +49,46 @@ class ProgressRepository(private val context: Context) {
     }
 
     suspend fun loadBlocking() {
+        if (hasLocalMutation) {
+            _isLoaded.value = true
+            return
+        }
         val prefs = context.kemKageDataStore.data.first()
         val raw = prefs[saveKey]
-        if (!hasLocalMutation && !raw.isNullOrBlank()) {
-            _progress.value = deserialize(raw)
+        synchronized(stateLock) {
+            if (!hasLocalMutation && !raw.isNullOrBlank()) {
+                _progress.value = deserialize(raw)
+            }
+            _isLoaded.value = true
         }
-        _isLoaded.value = true
     }
 
     private fun commitAndSave(updated: PlayerProgress) {
-        hasLocalMutation = true
-        _progress.value = updated
-        val snapshot = serialize(updated)
+        val snapshot = synchronized(stateLock) {
+            hasLocalMutation = true
+            _progress.value = updated
+            serialize(updated).also { latestSnapshotToSave = it }
+        }
         scope.launch {
             persistMutex.withLock {
+                val toWrite = synchronized(stateLock) { latestSnapshotToSave } ?: snapshot
                 context.kemKageDataStore.edit { prefs ->
-                    prefs[saveKey] = snapshot
+                    prefs[saveKey] = toWrite
                 }
             }
         }
     }
 
     suspend fun persistNow(updated: PlayerProgress) {
-        hasLocalMutation = true
-        _progress.value = updated
-        val snapshot = serialize(updated)
+        val snapshot = synchronized(stateLock) {
+            hasLocalMutation = true
+            _progress.value = updated
+            serialize(updated).also { latestSnapshotToSave = it }
+        }
         persistMutex.withLock {
+            val toWrite = synchronized(stateLock) { latestSnapshotToSave } ?: snapshot
             context.kemKageDataStore.edit { prefs ->
-                prefs[saveKey] = snapshot
+                prefs[saveKey] = toWrite
             }
         }
     }
@@ -442,16 +458,18 @@ class ProgressRepository(private val context: Context) {
     }
 
     fun resetProgress() {
-        val cur = _progress.value
-        val fresh = PlayerProgress(
-            profileCreated = cur.profileCreated,
-            playerName = cur.playerName,
-            playerAge = cur.playerAge,
-            soundEnabled = cur.soundEnabled,
-            hapticsEnabled = cur.hapticsEnabled,
-            difficulty = cur.difficulty,
-            language = cur.language
-        )
+        val fresh = synchronized(stateLock) {
+            val cur = _progress.value
+            PlayerProgress(
+                profileCreated = cur.profileCreated,
+                playerName = cur.playerName,
+                playerAge = cur.playerAge,
+                soundEnabled = cur.soundEnabled,
+                hapticsEnabled = cur.hapticsEnabled,
+                difficulty = cur.difficulty,
+                language = cur.language
+            )
+        }
         commitAndSave(fresh)
     }
 
