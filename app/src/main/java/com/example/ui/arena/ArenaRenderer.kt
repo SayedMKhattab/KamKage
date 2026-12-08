@@ -536,20 +536,34 @@ private fun DrawScope.drawPlayableCharacter(
     val sy = f.y + offsetY
     val dir = if (f.facingRight) 1f else -1f
 
+    val bijuuBitmap = graphics.spriteForBijuu(f.bijuuId)
+    if (f.hp > 0f && bijuuBitmap != null) {
+        drawBijuuCompanion(
+            bitmap = bijuuBitmap,
+            fighterX = sx,
+            fighterY = f.y,
+            groundY = offsetY,
+            facingRight = f.facingRight,
+            animTime = f.animTime,
+            targetH = targetH,
+            beastColor = f.bijuuColor ?: f.accentColor,
+            blastReady = f.bijuuBombCooldown < 0.55f,
+            alpha = alpha * 0.96f
+        )
+    } else if (f.bijuuTails > 0 && f.hp > 0f) {
+        drawBijuuTailsAndAura(
+            sx = sx,
+            sy = sy,
+            animTime = f.animTime,
+            facingRight = f.facingRight,
+            tails = f.bijuuTails,
+            beastColor = f.bijuuColor ?: f.accentColor,
+            scale = renderScale * 0.95f
+        )
+    }
+
     if (spriteBitmap != null) {
         drawGroundShadow(sx, offsetY, f.y, renderScale * 0.92f)
-
-        if (f.bijuuTails > 0 && f.hp > 0f) {
-            drawBijuuTailsAndAura(
-                sx = sx,
-                sy = sy,
-                animTime = f.animTime,
-                facingRight = f.facingRight,
-                tails = f.bijuuTails,
-                beastColor = f.bijuuColor ?: f.accentColor,
-                scale = renderScale * 0.95f
-            )
-        }
 
         if (f.isTransformed) {
             drawChakraAura(sx, sy, f.animTime, f.accentColor, f.bodyColor, renderScale * 0.95f)
@@ -586,6 +600,59 @@ private fun DrawScope.drawPlayableCharacter(
         )
         drawDefensiveOverlays(f, sx, sy, dir, renderScale * 0.92f)
     }
+}
+
+private fun DrawScope.drawBijuuCompanion(
+    bitmap: ImageBitmap,
+    fighterX: Float,
+    fighterY: Float,
+    groundY: Float,
+    facingRight: Boolean,
+    animTime: Float,
+    targetH: Float,
+    beastColor: Color,
+    blastReady: Boolean,
+    alpha: Float
+) {
+    val dir = if (facingRight) 1f else -1f
+    val bijuuH = targetH * 0.86f
+    val scaleFactor = bijuuH / bitmap.height.coerceAtLeast(1)
+    val bijuuX = fighterX - dir * (targetH * 0.60f)
+    val floatY = sin(animTime * 3.2f) * 5f
+    val bijuuSy = groundY + fighterY * 0.45f - 6f + floatY
+
+    // Soft chakra shadow under companion
+    drawOval(
+        color = Color.Black.copy(alpha = 0.36f * alpha),
+        topLeft = Offset(bijuuX - bijuuH * 0.42f, groundY - 8f),
+        size = Size(bijuuH * 0.84f, 15f)
+    )
+
+    // Subtle glowing aura halo when attacking / ready to fire Bijuu bomb
+    val glowAlpha = if (blastReady) 0.48f else 0.22f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(beastColor.copy(alpha = glowAlpha * alpha), Color.Transparent),
+            center = Offset(bijuuX, bijuuSy - bijuuH * 0.45f),
+            radius = bijuuH * 0.75f
+        ),
+        center = Offset(bijuuX, bijuuSy - bijuuH * 0.45f),
+        radius = bijuuH * 0.75f
+    )
+
+    val breath = 1f + sin(animTime * 4.0f) * 0.025f
+    drawSpriteFrame(
+        bitmap = bitmap,
+        sx = bijuuX,
+        sy = bijuuSy,
+        facingRight = facingRight,
+        scaleFactor = scaleFactor,
+        scaleXMult = breath,
+        scaleYMult = 2f - breath,
+        alpha = alpha,
+        tintColor = null,
+        rotationDeg = 0f
+    )
 }
 
 private fun DrawScope.drawEnemyFighter(

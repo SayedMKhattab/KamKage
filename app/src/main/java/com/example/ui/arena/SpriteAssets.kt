@@ -46,8 +46,12 @@ data class ArenaGraphicBundle(
     val anbuSprites: CharacterSpriteSet,
     val watchtowerBg: ImageBitmap,
     val eclipseBg: ImageBitmap,
-    val customSprites: Map<String, Map<SpriteAnimSlot, ImageBitmap>> = emptyMap()
+    val customSprites: Map<String, Map<SpriteAnimSlot, ImageBitmap>> = emptyMap(),
+    val bijuuSprites: Map<String, ImageBitmap> = emptyMap()
 ) {
+    fun spriteForBijuu(bijuuId: String?): ImageBitmap? =
+        if (bijuuId == null) null else bijuuSprites[bijuuId]
+
     fun customSpriteFor(characterId: String, state: FighterActionState): ImageBitmap? {
         val slots = customSprites[characterId] ?: return null
         val targetSlot = when (state) {
@@ -81,6 +85,21 @@ data class ArenaGraphicBundle(
             else -> characterSprites[characterId]?.spriteFor(state, ratio)
         }
     }
+}
+
+@DrawableRes
+fun bijuuSpriteResIdFor(bijuuId: String): Int = when (bijuuId) {
+    "shukaku" -> R.drawable.bijuu_shukaku
+    "matatabi" -> R.drawable.bijuu_matatabi
+    "isobu" -> R.drawable.bijuu_isobu
+    "son_goku" -> R.drawable.bijuu_son_goku
+    "kokuo" -> R.drawable.bijuu_kokuo
+    "saiken" -> R.drawable.bijuu_saiken
+    "chomei" -> R.drawable.bijuu_chomei
+    "gyuki" -> R.drawable.bijuu_gyuki
+    "kurama" -> R.drawable.bijuu_kurama
+    "juubi" -> R.drawable.bijuu_juubi
+    else -> R.drawable.bijuu_kurama
 }
 
 @DrawableRes
@@ -228,6 +247,17 @@ fun rememberArenaGraphicBundle(customRepo: CustomSpriteRepository? = null): Aren
         R.drawable.sprite_gaara_victory
     )
 
+    val bShukaku = ImageBitmap.imageResource(R.drawable.bijuu_shukaku)
+    val bMatatabi = ImageBitmap.imageResource(R.drawable.bijuu_matatabi)
+    val bIsobu = ImageBitmap.imageResource(R.drawable.bijuu_isobu)
+    val bSonGoku = ImageBitmap.imageResource(R.drawable.bijuu_son_goku)
+    val bKokuo = ImageBitmap.imageResource(R.drawable.bijuu_kokuo)
+    val bSaiken = ImageBitmap.imageResource(R.drawable.bijuu_saiken)
+    val bChomei = ImageBitmap.imageResource(R.drawable.bijuu_chomei)
+    val bGyuki = ImageBitmap.imageResource(R.drawable.bijuu_gyuki)
+    val bKurama = ImageBitmap.imageResource(R.drawable.bijuu_kurama)
+    val bJuubi = ImageBitmap.imageResource(R.drawable.bijuu_juubi)
+
     val watchtower = ImageBitmap.imageResource(R.drawable.img_arena_watchtower_1796409122451)
     val eclipse = ImageBitmap.imageResource(R.drawable.img_arena_eclipse_1796409138555)
 
@@ -236,7 +266,7 @@ fun rememberArenaGraphicBundle(customRepo: CustomSpriteRepository? = null): Aren
         v
     } else 0
 
-    return remember(kIdle, aIdle, narutoSet, madaraSet, watchtower, eclipse, customRepo, customVersion) {
+    return remember(kIdle, aIdle, narutoSet, madaraSet, bKurama, bJuubi, watchtower, eclipse, customRepo, customVersion) {
         val allSheetSets = mapOf(
             "naruto" to narutoSet,
             "sasuke" to sasukeSet,
@@ -253,6 +283,18 @@ fun rememberArenaGraphicBundle(customRepo: CustomSpriteRepository? = null): Aren
             "minato" to minatoSet,
             "jiraiya" to jiraiyaSet,
             "gaara" to gaaraSet
+        )
+        val bijuuMap = mapOf(
+            "shukaku" to bShukaku,
+            "matatabi" to bMatatabi,
+            "isobu" to bIsobu,
+            "son_goku" to bSonGoku,
+            "kokuo" to bKokuo,
+            "saiken" to bSaiken,
+            "chomei" to bChomei,
+            "gyuki" to bGyuki,
+            "kurama" to bKurama,
+            "juubi" to bJuubi
         )
         val customMap = if (customRepo != null) {
             CharacterCatalog.playableCharacters.map { it.id }.associateWith { cid ->
@@ -288,7 +330,8 @@ fun rememberArenaGraphicBundle(customRepo: CustomSpriteRepository? = null): Aren
             ),
             watchtowerBg = watchtower,
             eclipseBg = eclipse,
-            customSprites = customMap
+            customSprites = customMap,
+            bijuuSprites = bijuuMap
         )
     }
 }

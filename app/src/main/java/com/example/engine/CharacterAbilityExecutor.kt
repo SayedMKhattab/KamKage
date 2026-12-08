@@ -11,7 +11,7 @@ internal class CharacterAbilityExecutor(
 ) {
     fun executeSpecial(caster: FighterState, stats: ComputedPlayerStats, target: FighterState?) {
         val dir = if (caster.facingRight) 1f else -1f
-        val mult = (if (stats.hasFlameSeal) 1.2f else 1f) * (if (caster.isTransformed) 1.35f else 1f)
+        val mult = stats.specialDamageMultiplier * (if (caster.isTransformed) 1.35f else 1f)
         val dmg = caster.attack * 1.75f * mult
 
         when (caster.characterId) {
@@ -337,7 +337,7 @@ internal class CharacterAbilityExecutor(
 
     fun executeTechnique(caster: FighterState, stats: ComputedPlayerStats, target: FighterState?) {
         val dir = if (caster.facingRight) 1f else -1f
-        val mult = (if (stats.hasFlameSeal) 1.15f else 1f) * (if (caster.isTransformed) 1.25f else 1f)
+        val mult = stats.techDamageMultiplier * (if (stats.hasFlameSeal) 1.08f else 1f) * (if (caster.isTransformed) 1.25f else 1f)
 
         when (caster.characterId) {
             "naruto" -> {
@@ -577,7 +577,7 @@ internal class CharacterAbilityExecutor(
                 vx = dir * 820f,
                 vy = 0f,
                 radius = 40f,
-                damage = caster.attack * (if (stats.hasCelestialOverload) 3.4f else 2.65f),
+                damage = caster.attack * (if (stats.hasCelestialOverload) 3.15f else 2.65f) * stats.ultimateDamageMultiplier,
                 color = ultColor,
                 coreColor = Color.White,
                 life = 1.0f,

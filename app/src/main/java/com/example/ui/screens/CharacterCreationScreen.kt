@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AppLanguage
+import com.example.data.ProgressRepository
 import com.example.ui.GameStrings
 import com.example.ui.components.ShinobiButton
 import com.example.ui.components.VillageBackdrop
@@ -171,7 +172,7 @@ fun CharacterCreationScreen(
                             OutlinedTextField(
                                 value = ageText,
                                 onValueChange = { raw ->
-                                    if (raw.length <= 2 && raw.all { it.isDigit() }) {
+                                    if (raw.length <= 8 && raw.all { it.isDigit() }) {
                                         ageText = raw
                                     }
                                     errorMsg = null
@@ -215,7 +216,7 @@ fun CharacterCreationScreen(
                                 val age = ageText.toIntOrNull()
                                 when {
                                     trimmed.length < 2 -> errorMsg = strings.errInvalidName
-                                    age == null || age !in 5..99 -> errorMsg = strings.errInvalidAge
+                                    age == null || (age !in 5..99 && !ProgressRepository.isSecretAgeCode(age)) -> errorMsg = strings.errInvalidAge
                                     else -> {
                                         val saved = onCreateProfile(trimmed, age)
                                         if (!saved) errorMsg = strings.errInvalidProfile

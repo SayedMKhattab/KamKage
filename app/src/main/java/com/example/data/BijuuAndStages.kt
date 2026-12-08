@@ -175,6 +175,23 @@ object BijuuCatalog {
             chakraRegenBonus = 7.5f,
             signatureSkillName = "Kurama Tailed Beast Bomb",
             signatureSkillNameAr = "قنبلة البيجو لكوراما"
+        ),
+        BijuuBeast(
+            id = "juubi",
+            tails = 10,
+            name = "Juubi",
+            nameAr = "الجيوبي",
+            title = "Ten-Tails • Divine Tree Calamity",
+            titleAr = "ذو الأذيال العشرة • وحش الشجرة المقدسة",
+            priceGold = 24000,
+            primaryColor = Color(0xFF9D4EDD),
+            glowColor = Color(0xFFFF0054),
+            hpBonusPct = 0.68f,
+            atkBonusPct = 0.66f,
+            defBonusPct = 0.48f,
+            chakraRegenBonus = 9.5f,
+            signatureSkillName = "Tenpenchii Cataclysm Bomb",
+            signatureSkillNameAr = "قنبلة كارثة العشرة ذيول"
         )
     )
 
@@ -190,6 +207,7 @@ object SquadRules {
      * - At/after level 100 -> Level 100
      */
     val SLOT_UNLOCK_LEVELS = listOf(10, 30, 50, 100)
+    const val MAX_ALLY_RANK = 15
 
     fun unlockedSlotsForLevel(level: Int): Int {
         var count = 0
@@ -207,6 +225,27 @@ object SquadRules {
     fun requiredLevelForSlot(slotIndex: Int): Int = SLOT_UNLOCK_LEVELS.getOrElse(slotIndex) { 100 }
 
     fun nextUnlockLevel(level: Int): Int? = SLOT_UNLOCK_LEVELS.firstOrNull { level < it }
+
+    fun allyUpgradeCost(currentRank: Int): Int = 300 + currentRank * currentRank * 140
+
+    /**
+     * Rank 1 companions start weak (~24% ATK, ~45% HP) so leaving them alone will NOT solo enemies.
+     * Upgrading them from Lv 1 -> Lv 15 evolves them into true frontline allies.
+     */
+    fun allyAtkMultiplier(rank: Int): Float {
+        val r = rank.coerceIn(1, MAX_ALLY_RANK)
+        return 0.24f + (r - 1) * 0.065f
+    }
+
+    fun allyHpMultiplier(rank: Int): Float {
+        val r = rank.coerceIn(1, MAX_ALLY_RANK)
+        return 0.45f + (r - 1) * 0.065f
+    }
+
+    fun allyCooldownMultiplier(rank: Int): Float {
+        val r = rank.coerceIn(1, MAX_ALLY_RANK)
+        return (1.95f - (r - 1) * 0.072f).coerceAtLeast(0.92f)
+    }
 }
 
 internal object StageGenerator {
@@ -282,7 +321,6 @@ internal object StageGenerator {
                 "$arcTitle • Wave $stageNum"
             }
 
-            // Pick a strong lead enemy that fits the tier
             val poolStart = ((stageNum - 11) / 38).coerceIn(0, enemyPool.size - 5)
             val leadBp = if (isMajorBoss) {
                 enemyPool[(10 + ((stageNum / 10) % 5)).coerceIn(0, enemyPool.lastIndex)]
@@ -290,27 +328,26 @@ internal object StageGenerator {
                 enemyPool[(poolStart + (stageNum % 6)).coerceIn(0, enemyPool.lastIndex)]
             }
 
-            // Smooth combat scaling from stage 11 to 500
+            // Challenging scaling from stage 11 to 500
             val progress = stageNum - 10
-            val combinedHp = (2400f + progress * 82f + (progress * progress) * 0.08f) *
-                (if (isBoss) 1.25f else 1f)
-            val divisor = 1f + (enemyCount - 1) * 0.72f
-            val mainHp = (combinedHp / divisor * (if (isBoss) 1.32f else 1.0f)).roundToInt()
-            val escortHp = (combinedHp / divisor * 0.78f).roundToInt()
+            val combinedHp = (3400f + progress * 128f + (progress * progress) * 0.14f) *
+                (if (isBoss) 1.32f else 1f)
+            val divisor = 1f + (enemyCount - 1) * 0.68f
+            val mainHp = (combinedHp / divisor * (if (isBoss) 1.35f else 1.0f)).roundToInt()
+            val escortHp = (combinedHp / divisor * 0.84f).roundToInt()
 
-            val baseAtk = (58f + progress * 1.15f + (if (isMajorBoss) 12f else 0f))
-            // Moderate per-enemy ATK slightly when fighting 3-5 enemies simultaneously
+            val baseAtk = (76f + progress * 1.55f + (if (isMajorBoss) 16f else 0f))
             val swarmAtkFactor = when (enemyCount) {
-                2 -> 0.88f
-                3 -> 0.76f
-                4 -> 0.68f
-                5 -> 0.62f
+                2 -> 0.92f
+                3 -> 0.84f
+                4 -> 0.78f
+                5 -> 0.72f
                 else -> 1f
             }
             val leadAtk = (baseAtk * swarmAtkFactor).roundToInt()
-            val escortAtk = (baseAtk * swarmAtkFactor * 0.82f).roundToInt()
-            val leadDef = 18 + (progress / 5)
-            val escortDef = 12 + (progress / 6)
+            val escortAtk = (baseAtk * swarmAtkFactor * 0.88f).roundToInt()
+            val leadDef = 24 + (progress / 4)
+            val escortDef = 18 + (progress / 5)
 
             val mainEnemy = EnemyConfig(
                 id = leadBp.id,
@@ -322,7 +359,7 @@ internal object StageGenerator {
                 maxHp = mainHp,
                 attackPower = leadAtk,
                 defense = leadDef,
-                moveSpeed = (leadBp.speed + (progress * 0.14f)).coerceAtMost(355f),
+                moveSpeed = (leadBp.speed + (progress * 0.16f)).coerceAtMost(375f),
                 bodyColor = leadBp.bodyColor,
                 accentColor = leadBp.accentColor,
                 description = "1 vs $enemyCount • Stage $stageNum Shinobi Combat"
@@ -340,16 +377,16 @@ internal object StageGenerator {
                     maxHp = escortHp,
                     attackPower = escortAtk,
                     defense = escortDef,
-                    moveSpeed = (bp.speed * 0.96f + (progress * 0.10f)).coerceAtMost(335f),
+                    moveSpeed = (bp.speed * 0.98f + (progress * 0.12f)).coerceAtMost(355f),
                     bodyColor = bp.bodyColor,
                     accentColor = bp.accentColor,
                     description = "Allied wave shinobi #$slotOffset"
                 )
             }
 
-            val rewardGold = 1500 + progress * 140 + (if (isBoss) 550 else 0) + (enemyCount - 1) * 350
+            val rewardGold = 1500 + progress * 145 + (if (isBoss) 580 else 0) + (enemyCount - 1) * 360
             val rewardXp = 1350 + progress * 155 + (if (isBoss) 500 else 0) + (enemyCount - 1) * 300
-            val recPower = 760 + progress * 18 + (enemyCount - 1) * 140
+            val recPower = 920 + progress * 22 + (enemyCount - 1) * 180
 
             result += StageConfig(
                 index = idx,

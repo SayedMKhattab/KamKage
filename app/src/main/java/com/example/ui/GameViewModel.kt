@@ -12,6 +12,7 @@ import com.example.data.EquipmentItem
 import com.example.data.GameDifficulty
 import com.example.data.PlayerProgress
 import com.example.data.ProgressRepository
+import com.example.data.ShinobiResourceItem
 import com.example.data.SkillNode
 import com.example.data.StageCatalog
 import com.example.data.StageConfig
@@ -25,7 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class GearScreenMode {
     UPGRADE,
-    STORE
+    STORE,
+    RESOURCES
 }
 
 sealed class GameScreen {
@@ -96,6 +98,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         return ok
     }
 
+    fun upgradeResource(item: ShinobiResourceItem): Boolean {
+        val ok = repository.upgradeResource(item)
+        if (ok) soundManager.playSpecial() else soundManager.playUiClick()
+        return ok
+    }
+
+    fun upgradeSquadCharacter(characterId: String): Boolean {
+        val ok = repository.upgradeSquadCharacter(characterId)
+        if (ok) soundManager.playSpecial() else soundManager.playUiClick()
+        return ok
+    }
+
     fun assignSquadMember(slotIndex: Int, characterId: String?): Boolean {
         val ok = repository.assignSquadMember(slotIndex, characterId)
         if (ok) soundManager.playUiClick()
@@ -121,7 +135,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             SquadCompanionSpec(
                 character = CharacterCatalog.getById(allyId),
                 stats = cur.computeStats(allyId),
-                bijuu = cur.bijuuForCharacter(allyId)
+                bijuu = cur.bijuuForCharacter(allyId),
+                allyRank = cur.getSquadRank(allyId)
             )
         }
         return CombatEngine(
@@ -179,6 +194,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         sound?.let { soundManager.soundEnabled = it }
         haptics?.let { soundManager.hapticsEnabled = it }
         soundManager.playUiClick()
+    }
+
+    fun redeemSecretCode(code: String): Boolean {
+        val ok = repository.redeemSecretCode(code)
+        if (ok) soundManager.playSpecial() else soundManager.playUiClick()
+        return ok
     }
 
     fun resetProgress() {

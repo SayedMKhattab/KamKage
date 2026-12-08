@@ -228,7 +228,9 @@ fun BattleArenaScreen(
                                 fontWeight = FontWeight.Black,
                                 fontSize = 20.sp
                             )
-                            val vsSuffix = if (stage.enemyCount > 1) " • ${stage.vsModeBadge}" else ""
+                            val pCount = 1 + engine.squadAllies.size
+                            val eCount = engine.enemies.size
+                            val vsSuffix = if (pCount > 1 || eCount > 1) " • ${pCount}v${eCount}" else ""
                             Text(
                                 text = "${GameStrings.stageTitle(stage, language)} • ${GameStrings.enemyName(stage.enemy, language)}$vsSuffix",
                                 color = KemColors.TextSecondary,
@@ -447,8 +449,10 @@ private fun BattleHud(
                 ) {
                     Icon(Icons.Rounded.Pause, contentDescription = strings.battlePausedTitle, tint = Color.White)
                 }
+                val playerSideCount = 1 + engine.squadAllies.size
+                val enemySideCount = engine.enemies.size
                 Text(
-                    text = if (stage.enemyCount > 1) stage.vsModeBadge else strings.vsLabel,
+                    text = if (playerSideCount > 1 || enemySideCount > 1) "${playerSideCount}v${enemySideCount}" else strings.vsLabel,
                     color = KemColors.CrimsonRed,
                     fontWeight = FontWeight.Black,
                     fontSize = 11.sp

@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -32,12 +36,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AppLanguage
 import com.example.data.GameDifficulty
 import com.example.data.PlayerProgress
+import com.example.data.SkillTreeCatalog
+import com.example.data.StageCatalog
 import com.example.ui.GameStrings
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.ShinobiButton
@@ -51,10 +58,13 @@ fun SettingsScreen(
     onUpdateHaptics: (Boolean) -> Unit,
     onUpdateDifficulty: (GameDifficulty) -> Unit,
     onUpdateLanguage: (AppLanguage) -> Unit = {},
+    onRedeemCode: (String) -> Boolean = { false },
     onResetSave: () -> Unit,
     onBack: () -> Unit
 ) {
     var confirmReset by remember { mutableStateOf(false) }
+    var secretCodeInput by remember { mutableStateOf("") }
+    var redeemSuccess by remember { mutableStateOf<Boolean?>(null) }
     val lang = progress.language
     val strings = GameStrings.forLanguage(lang)
 
@@ -175,8 +185,9 @@ fun SettingsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                                .verticalScroll(rememberScrollState())
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Column {
                                 Text(
@@ -185,14 +196,14 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp
                                 )
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = strings.offlineProfileDesc,
                                     color = KemColors.TextSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
                                 )
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(8.dp))
                                 if (progress.playerName.isNotBlank()) {
                                     Text(
                                         text = strings.shinobiProfileFmt(progress.playerName, progress.playerAge),
@@ -202,17 +213,78 @@ fun SettingsScreen(
                                     )
                                 }
                                 Text(
-                                    text = strings.unlockedSkillsFmt(progress.unlockedSkillIds.size, 9),
+                                    text = strings.unlockedSkillsFmt(progress.unlockedSkillIds.size, SkillTreeCatalog.nodes.size),
                                     color = KemColors.TextPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
                                 Text(
-                                    text = strings.stagesClearedFmt(progress.defeatedStageIds.size, 10),
+                                    text = strings.stagesClearedFmt(progress.defeatedStageIds.size, StageCatalog.stages.size),
                                     color = KemColors.TextPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = strings.secretCodeHeader,
+                                    color = KemColors.GoldCoin,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = secretCodeInput,
+                                        onValueChange = { raw ->
+                                            if (raw.length <= 24) {
+                                                secretCodeInput = raw
+                                                redeemSuccess = null
+                                            }
+                                        },
+                                        placeholder = {
+                                            Text(strings.secretCodePlaceholder, color = Color.Gray, fontSize = 11.sp)
+                                        },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = KemColors.GoldCoin,
+                                            unfocusedBorderColor = KemColors.CardBorder,
+                                            focusedTextColor = Color.White,
+                                            unfocusedTextColor = Color.White,
+                                            cursorColor = KemColors.GoldCoin
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("secret_code_input")
+                                    )
+                                    ShinobiButton(
+                                        text = strings.redeemCodeBtn,
+                                        onClick = {
+                                            val ok = onRedeemCode(secretCodeInput)
+                                            redeemSuccess = ok
+                                            if (ok) secretCodeInput = ""
+                                        },
+                                        primaryColor = KemColors.GoldCoin,
+                                        modifier = Modifier
+                                            .width(96.dp)
+                                            .height(48.dp)
+                                            .testTag("redeem_code_button")
+                                    )
+                                }
+                                redeemSuccess?.let { ok ->
+                                    Text(
+                                        text = if (ok) strings.redeemSuccessMsg else strings.redeemInvalidMsg,
+                                        color = if (ok) KemColors.EmeraldWin else KemColors.BloodRed,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.testTag("redeem_code_status")
+                                    )
+                                }
                             }
 
                             Column {

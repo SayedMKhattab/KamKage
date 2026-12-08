@@ -37,6 +37,7 @@ import com.example.data.SkillTreeCatalog
 import com.example.data.SpriteAnimSlot
 import com.example.data.SquadRules
 import com.example.data.StageCatalog
+import com.example.data.TrainingResourceCatalog
 import com.example.data.calculateBattleStarRating
 import com.example.engine.CombatEngine
 import com.example.engine.CombatInputState
@@ -59,9 +60,11 @@ import com.example.ui.arena.rememberArenaGraphicBundle
 import com.example.ui.screens.BattleArenaScreen
 import com.example.ui.screens.CharacterCreationScreen
 import com.example.ui.screens.CharacterSelectionScreen
+import com.example.ui.screens.CharacterStatusScreen
 import com.example.ui.screens.LocalMultiplayerScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.RewardsScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SquadAndBijuuScreen
 import com.example.ui.screens.StageSelectionScreen
 import com.example.ui.theme.KemKageTheme
@@ -130,12 +133,38 @@ class ExampleRobolectricTest {
             R.drawable.sprite_kaelen_idle,
             R.drawable.sprite_anbu_idle,
             R.drawable.img_arena_watchtower_1796409122451,
-            R.drawable.img_arena_eclipse_1796409138555
+            R.drawable.img_arena_eclipse_1796409138555,
+            R.drawable.bijuu_shukaku,
+            R.drawable.bijuu_matatabi,
+            R.drawable.bijuu_isobu,
+            R.drawable.bijuu_son_goku,
+            R.drawable.bijuu_kokuo,
+            R.drawable.bijuu_saiken,
+            R.drawable.bijuu_chomei,
+            R.drawable.bijuu_gyuki,
+            R.drawable.bijuu_kurama,
+            R.drawable.bijuu_juubi
         )
         resIds.forEach { id ->
             val bmp = BitmapFactory.decodeResource(context.resources, id)
             assertNotNull("Drawable $id failed to decode", bmp)
             assertTrue("Drawable $id has zero dimensions", bmp.width > 0 && bmp.height > 0)
+        }
+        val bijuuResIds = listOf(
+            R.drawable.bijuu_shukaku,
+            R.drawable.bijuu_matatabi,
+            R.drawable.bijuu_isobu,
+            R.drawable.bijuu_son_goku,
+            R.drawable.bijuu_kokuo,
+            R.drawable.bijuu_saiken,
+            R.drawable.bijuu_chomei,
+            R.drawable.bijuu_gyuki,
+            R.drawable.bijuu_kurama,
+            R.drawable.bijuu_juubi
+        )
+        bijuuResIds.forEach { id ->
+            val bmp = BitmapFactory.decodeResource(context.resources, id)
+            assertTrue("Bijuu sprite $id must keep outer corners transparent", android.graphics.Color.alpha(bmp.getPixel(0, 0)) < 16)
         }
     }
 
@@ -881,8 +910,8 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `1v5 combat spawns 5 enemies, auto squad allies attack autonomously, and victory requires all 5 KO`() {
-        val stage1v5 = StageCatalog.stages[299] // Stage 300 -> 1 vs 5
+    fun `1v5 combat mirrors squad allies 1-for-1 on enemy side and weak rank-1 allies scale with rank`() {
+        val stage1v5 = StageCatalog.stages[299] // Stage 300 -> 1 vs 5 base
         assertEquals(5, stage1v5.enemyCount)
 
         val progress = PlayerProgress(
@@ -894,11 +923,20 @@ class ExampleRobolectricTest {
             ownedBijuuIds = setOf("kurama", "gyuki"),
             assignedBijuuByCharacter = mapOf("naruto" to "kurama", "sasuke" to "gyuki")
         )
-        val specs = progress.activeSquadCharacterIds().map { id ->
+        val rank1Specs = progress.activeSquadCharacterIds().map { id ->
             SquadCompanionSpec(
                 character = CharacterCatalog.getById(id),
                 stats = progress.computeStats(id),
-                bijuu = progress.bijuuForCharacter(id)
+                bijuu = progress.bijuuForCharacter(id),
+                allyRank = 1
+            )
+        }
+        val rank15Specs = progress.activeSquadCharacterIds().map { id ->
+            SquadCompanionSpec(
+                character = CharacterCatalog.getById(id),
+                stats = progress.computeStats(id),
+                bijuu = progress.bijuuForCharacter(id),
+                allyRank = SquadRules.MAX_ALLY_RANK
             )
         }
         val engine = CombatEngine(
@@ -906,41 +944,64 @@ class ExampleRobolectricTest {
             playerCharacter = CharacterCatalog.getById("naruto"),
             stats = progress.computeStats("naruto"),
             difficulty = GameDifficulty.GENIN,
-            squadCompanions = specs,
+            squadCompanions = rank1Specs,
+            playerBijuu = progress.bijuuForCharacter("naruto")
+        )
+        val evolvedEngine = CombatEngine(
+            stage = stage1v5,
+            playerCharacter = CharacterCatalog.getById("naruto"),
+            stats = progress.computeStats("naruto"),
+            difficulty = GameDifficulty.GENIN,
+            squadCompanions = rank15Specs,
             playerBijuu = progress.bijuuForCharacter("naruto")
         )
 
-        assertEquals(5, engine.enemies.size)
+        // 5 stage enemies + 4 mirrored enemies for 4 squad allies = 9 total enemies
+        assertEquals(9, engine.enemies.size)
         assertEquals(4, engine.squadAllies.size)
         assertEquals(9, engine.player.bijuuTails)
         assertEquals(8, engine.squadAllies.first().bijuuTails)
+        assertTrue(
+            "Rank-1 ally must start noticeably weaker than Rank-15 ally",
+            engine.squadAllies.first().attack < evolvedEngine.squadAllies.first().attack &&
+                engine.squadAllies.first().maxHp < evolvedEngine.squadAllies.first().maxHp
+        )
 
         val initialTotalEnemyHp = engine.enemies.sumOf { it.hp.toDouble() }.toFloat()
-        // Run with idle player input so squad allies & Bijuu fight autonomously
+        // Run with idle player input so squad allies & Bijuu fight autonomously without instantly wiping the enemy team
         repeat(160) {
             engine.step(0.025f, CombatInputState())
         }
         val currentTotalEnemyHp = engine.enemies.sumOf { it.hp.toDouble() }.toFloat()
         assertTrue("Auto-fighting squad allies must damage enemies", currentTotalEnemyHp < initialTotalEnemyHp)
+        assertFalse("Weak Rank-1 allies must not solo-finish Stage 300 while player stays idle", engine.playerWon)
 
-        // KO 4 enemies -> battle must NOT finish while 1 enemy remains
-        for (i in 0 until 4) {
-            engine.enemies[i].hp = 0f
-            engine.enemies[i].actionState = FighterActionState.KO
+        // Fresh engine to verify victory only triggers once ALL 9 enemies (5 base + 4 mirrored) are KO'd
+        val koCheckEngine = CombatEngine(
+            stage = stage1v5,
+            playerCharacter = CharacterCatalog.getById("naruto"),
+            stats = progress.computeStats("naruto"),
+            difficulty = GameDifficulty.GENIN,
+            squadCompanions = rank1Specs,
+            playerBijuu = progress.bijuuForCharacter("naruto")
+        )
+        for (i in 0 until 8) {
+            koCheckEngine.enemies[i].hp = 0f
+            koCheckEngine.enemies[i].actionState = FighterActionState.KO
         }
-        engine.enemies[4].hp = 500f
-        engine.step(0.016f, CombatInputState())
-        assertFalse("Battle must continue until all 5 enemies are defeated", engine.battleFinished)
+        koCheckEngine.enemies[8].hp = 500f
+        koCheckEngine.step(0.016f, CombatInputState())
+        assertFalse("Battle must continue until all 9 enemies are defeated", koCheckEngine.battleFinished)
 
-        // KO final 5th enemy -> player wins
-        engine.enemies[4].hp = 0f
-        engine.step(0.016f, CombatInputState())
-        assertTrue(engine.battleFinished)
-        assertTrue(engine.playerWon)
+        // KO final 9th enemy -> player wins
+        koCheckEngine.enemies[8].hp = 0f
+        koCheckEngine.step(0.016f, CombatInputState())
+        assertTrue(koCheckEngine.battleFinished)
+        assertTrue(koCheckEngine.playerWon)
     }
 
     @Test
-    fun `squad and bijuu screen renders 4 squad slots and 9 bijuu beasts cleanly`() {
+    fun `squad and bijuu screen renders 4 squad slots, ally upgrade button, and 10 bijuu beasts cleanly`() {
         val progress = PlayerProgress(
             profileCreated = true,
             playerName = "Boruto",
@@ -958,6 +1019,7 @@ class ExampleRobolectricTest {
                     SquadAndBijuuScreen(
                         progress = progress,
                         onAssignSquadMember = { _, _ -> true },
+                        onUpgradeSquadCharacter = { true },
                         onBuyAndAssignBijuu = { _, _ -> true },
                         onUnequipBijuu = { true },
                         onBack = {}
@@ -968,10 +1030,160 @@ class ExampleRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("squad_lead_card").assertIsDisplayed()
         composeRule.onNodeWithTag("squad_slot_0").assertExists()
+        composeRule.onNodeWithTag("upgrade_squad_sakura").assertExists()
         composeRule.onNodeWithTag("squad_slots_list").performScrollToNode(hasTestTag("squad_slot_3"))
         composeRule.onNodeWithTag("squad_slot_3").assertIsDisplayed()
         composeRule.onNodeWithTag("bijuu_card_shukaku").assertIsDisplayed()
-        composeRule.onNodeWithTag("bijuu_shop_list").performScrollToNode(hasTestTag("bijuu_card_kurama"))
-        composeRule.onNodeWithTag("bijuu_card_kurama").assertIsDisplayed()
+        composeRule.onNodeWithTag("bijuu_shop_list").performScrollToNode(hasTestTag("bijuu_card_juubi"))
+        composeRule.onNodeWithTag("bijuu_card_juubi").assertIsDisplayed()
+    }
+
+    @Test
+    fun `multi-rank skills, gold resources, and squad ally ranks upgrade, scale stats, and serialize cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking {
+            repo.persistNow(
+                PlayerProgress(
+                    profileCreated = true,
+                    playerName = "KageTrainer",
+                    playerAge = 17,
+                    level = 40,
+                    gold = 50_000,
+                    skillPoints = 20,
+                    unlockedCharacterIds = setOf("naruto", "sakura", "sasuke")
+                )
+            )
+        }
+
+        val tai1 = SkillTreeCatalog.getById("tai_1")!!
+        val tai4 = SkillTreeCatalog.getById("tai_4")!!
+        assertFalse("Tier 4 node must require prerequisite branch unlocked", repo.unlockSkill(tai4))
+        assertTrue(repo.unlockSkill(tai1))
+        assertTrue(repo.unlockSkill(tai1))
+        assertEquals(2, repo.progress.value.getSkillRank("tai_1"))
+
+        val beforeResStats = repo.progress.value.computeStats()
+        val scrollAtk = TrainingResourceCatalog.getById("scroll_atk")!!
+        assertTrue(repo.upgradeResource(scrollAtk))
+        assertTrue(repo.upgradeResource(scrollAtk))
+        assertEquals(2, repo.progress.value.getResourceLevel("scroll_atk"))
+        assertTrue(repo.progress.value.computeStats().attack > beforeResStats.attack)
+
+        assertTrue(repo.upgradeSquadCharacter("sakura"))
+        assertEquals(2, repo.progress.value.getSquadRank("sakura"))
+
+        val json = repo.serialize(repo.progress.value)
+        val restored = repo.deserialize(json)
+        assertEquals(repo.progress.value, restored)
+
+        runBlocking { repo.persistNow(PlayerProgress()) }
+    }
+
+    @Test
+    fun `character status resources tab displays training resources and upgrades with gold`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking {
+            repo.persistNow(
+                PlayerProgress(
+                    profileCreated = true,
+                    playerName = "GoldMaster",
+                    playerAge = 18,
+                    gold = 5_000,
+                    language = AppLanguage.EN
+                )
+            )
+        }
+
+        composeRule.setContent {
+            KemKageTheme {
+                CharacterStatusScreen(
+                    progress = repo.progress.value,
+                    initialMode = GearScreenMode.UPGRADE,
+                    onBuyOrEquip = {},
+                    onUpgrade = {},
+                    onUpgradeResource = repo::upgradeResource,
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("mode_resources_tab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("resources_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("upgrade_resource_scroll_atk").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, repo.progress.value.getResourceLevel("scroll_atk"))
+
+        runBlocking { repo.persistNow(PlayerProgress()) }
+    }
+
+    @Test
+    fun `secret age code 1622005 in character creation unlocks gold and all 500 stages`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking { repo.persistNow(PlayerProgress()) }
+
+        composeRule.setContent {
+            KemKageTheme {
+                CharacterCreationScreen(
+                    onCreateProfile = repo::createProfile
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_name_input").performTextInput("Tester")
+        composeRule.onNodeWithTag("player_age_input").performTextInput("1622005")
+        composeRule.onNodeWithTag("create_character_button").performClick()
+        composeRule.waitForIdle()
+
+        val afterSignup = repo.progress.value
+        assertTrue(afterSignup.profileCreated)
+        assertTrue(afterSignup.gold >= 9_999_999)
+        assertEquals(499, afterSignup.highestUnlockedStageIndex)
+        assertEquals(100, afterSignup.level)
+        assertEquals(4, afterSignup.unlockedSquadSlotCount())
+        assertTrue(afterSignup.unlockedCharacterIds.containsAll(CharacterCatalog.playableCharacters.map { it.id }))
+
+        runBlocking { repo.persistNow(PlayerProgress()) }
+    }
+
+    @Test
+    fun `settings secret code box rejects invalid codes and unlocks with 1622005`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = ProgressRepository(context)
+        runBlocking {
+            repo.persistNow(PlayerProgress(profileCreated = true, playerName = "NormalUser", playerAge = 14, gold = 50))
+        }
+
+        composeRule.setContent {
+            KemKageTheme {
+                SettingsScreen(
+                    progress = repo.progress.value,
+                    onUpdateSound = {},
+                    onUpdateHaptics = {},
+                    onUpdateDifficulty = {},
+                    onRedeemCode = repo::redeemSecretCode,
+                    onResetSave = {},
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("secret_code_input").performScrollTo().performTextInput("999999")
+        composeRule.onNodeWithTag("redeem_code_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("redeem_code_status").performScrollTo().assertIsDisplayed()
+        assertEquals(50, repo.progress.value.gold)
+
+        assertFalse(repo.redeemSecretCode("999999"))
+        assertTrue(repo.redeemSecretCode("1622005"))
+        assertTrue(repo.progress.value.gold >= 9_999_999)
+        assertEquals(499, repo.progress.value.highestUnlockedStageIndex)
+        assertEquals(100, repo.progress.value.level)
+
+        runBlocking { repo.persistNow(PlayerProgress()) }
     }
 }

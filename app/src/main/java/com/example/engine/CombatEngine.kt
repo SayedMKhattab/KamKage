@@ -8,6 +8,7 @@ import com.example.data.CharacterTemplate
 import com.example.data.ComputedPlayerStats
 import com.example.data.EnemyBehaviorType
 import com.example.data.GameDifficulty
+import com.example.data.SquadRules
 import com.example.data.StageConfig
 import kotlin.math.abs
 import kotlin.math.sign
@@ -54,13 +55,21 @@ class CombatEngine(
     val squadAllies: MutableList<FighterState> = if (!isPvpMode && !isCoopBossMode) {
         val offsets = listOf(280f, 200f, 465f, 130f)
         squadCompanions.take(4).mapIndexed { idx, spec ->
+            val rank = spec.allyRank.coerceIn(1, SquadRules.MAX_ALLY_RANK)
+            val hpScale = SquadRules.allyHpMultiplier(rank)
+            val atkScale = SquadRules.allyAtkMultiplier(rank) * (1f + (stats.squadBijuuMultiplier - 1f) * 0.45f)
+            val scaledStats = spec.stats.copy(
+                maxHp = (spec.stats.maxHp * hpScale).toInt().coerceAtLeast(95),
+                attack = (spec.stats.attack * atkScale).toInt().coerceAtLeast(6)
+            )
             createHeroFighter(
                 slot = 10 + idx,
                 character = spec.character,
-                computedStats = spec.stats,
+                computedStats = scaledStats,
                 startX = offsets.getOrElse(idx) { 240f },
                 facingRight = true,
-                bijuu = spec.bijuu
+                bijuu = spec.bijuu,
+                squadRank = rank
             )
         }.toMutableList()
     } else {
@@ -79,7 +88,7 @@ class CombatEngine(
         )
     } else {
         val hpScale = if (isCoopBossMode) 1.65f else 1.0f
-        stage.allEnemies.mapIndexed { idx, cfg ->
+        val list = stage.allEnemies.mapIndexed { idx, cfg ->
             val spawnX = (1200f + idx * 86f).coerceAtMost(arenaWidth - 80f)
             FighterState(
                 isPlayer = false,
@@ -103,6 +112,51 @@ class CombatEngine(
                 isBoss = cfg.isBoss
             )
         }.toMutableList()
+
+        // 1-for-1 enemy mirror scaling: every squad ally brought by the player adds +1 enemy fighter
+        if (!isCoopBossMode && squadAllies.isNotEmpty()) {
+            val mirrorPool = listOf(
+                Triple("enemy_anbu", "Shadow ANBU Mirror", EnemyBehaviorType.ANBU_RUSHER),
+                Triple("sasuke", "Shadow Sasuke", EnemyBehaviorType.ELITE_BLADE),
+                Triple("sakura", "Shadow Sakura", EnemyBehaviorType.ANBU_RUSHER),
+                Triple("rock_lee", "Shadow Rock Lee", EnemyBehaviorType.ELITE_BLADE),
+                Triple("gaara", "Shadow Gaara", EnemyBehaviorType.AKATSUKI_CASTER),
+                Triple("deidara", "Shadow Deidara", EnemyBehaviorType.AKATSUKI_CASTER),
+                Triple("kisame", "Shadow Kisame", EnemyBehaviorType.ELITE_BLADE),
+                Triple("itachi", "Shadow Itachi", EnemyBehaviorType.AKATSUKI_CASTER)
+            )
+            val baseCount = list.size
+            for (mIdx in 0 until squadAllies.size) {
+                val (charId, mirrorName, behavior) = mirrorPool[(stage.stageNumber + mIdx) % mirrorPool.size]
+                val totalIdx = baseCount + mIdx
+                val spawnX = (1235f + (totalIdx % 5) * 78f + (totalIdx / 5) * 38f).coerceAtMost(arenaWidth - 75f)
+                val ref = stage.enemy
+                val mirrorHp = (ref.maxHp * 0.72f * difficulty.enemyMultiplier).coerceAtLeast(180f)
+                val mirrorAtk = (ref.attackPower * 0.80f * difficulty.enemyMultiplier).coerceAtLeast(14f)
+                list += FighterState(
+                    isPlayer = false,
+                    name = mirrorName,
+                    characterId = charId,
+                    playerSlot = -totalIdx,
+                    x = spawnX,
+                    y = 0f,
+                    facingRight = false,
+                    hp = mirrorHp,
+                    maxHp = mirrorHp,
+                    chakra = 100f,
+                    maxChakra = 100f,
+                    attack = mirrorAtk,
+                    defense = (ref.defense * 0.85f),
+                    moveSpeed = (ref.moveSpeed * 0.96f).coerceIn(220f, 360f),
+                    critChance = 0.09f,
+                    bodyColor = ref.bodyColor,
+                    accentColor = ref.accentColor,
+                    behaviorType = behavior,
+                    isBoss = false
+                )
+            }
+        }
+        list
     }
 
     val enemy: FighterState
@@ -179,7 +233,8 @@ class CombatEngine(
         computedStats: ComputedPlayerStats,
         startX: Float,
         facingRight: Boolean,
-        bijuu: BijuuBeast? = null
+        bijuu: BijuuBeast? = null,
+        squadRank: Int = 1
     ): FighterState {
         return FighterState(
             isPlayer = true,
@@ -202,7 +257,8 @@ class CombatEngine(
             bijuuId = bijuu?.id,
             bijuuTails = bijuu?.tails ?: 0,
             bijuuColor = bijuu?.primaryColor,
-            bijuuBombCooldown = 3.8f + (slot % 3) * 0.6f
+            bijuuBombCooldown = 3.8f + (slot % 3) * 0.6f,
+            squadRank = squadRank
         )
     }
 
@@ -350,7 +406,14 @@ class CombatEngine(
         if (f.bijuuBombCooldown <= 0f) {
             val beast = BijuuCatalog.getById(f.bijuuId)
             val tailFactor = 1f + f.bijuuTails * 0.14f
-            f.bijuuBombCooldown = (4.6f - f.bijuuTails * 0.14f).coerceAtLeast(3.0f)
+            val isSquadAlly = f.playerSlot >= 10
+            val cdMult = if (isSquadAlly) SquadRules.allyCooldownMultiplier(f.squadRank) else 1f
+            val dmgScale = if (isSquadAlly) {
+                (0.30f + (f.squadRank - 1) * 0.055f) * stats.squadBijuuMultiplier
+            } else {
+                stats.squadBijuuMultiplier
+            }
+            f.bijuuBombCooldown = (4.6f - f.bijuuTails * 0.14f).coerceAtLeast(3.0f) * cdMult
             val dx = target.x - f.x
             if (abs(dx) <= 680f) {
                 val dir = if (dx >= 0f) 1f else -1f
@@ -364,7 +427,7 @@ class CombatEngine(
                     vx = dir * 760f,
                     vy = 0f,
                     radius = 20f + f.bijuuTails * 1.6f,
-                    damage = f.attack * 1.18f * tailFactor,
+                    damage = f.attack * 1.18f * tailFactor * dmgScale,
                     color = beastColor,
                     coreColor = glowColor,
                     life = 1.25f,
@@ -535,11 +598,12 @@ class CombatEngine(
             f.chakra >= transformChakraCost &&
             f.hp < f.maxHp * 0.72f
 
-        if (wantsUltimate) brain.ultCooldown = 7.5f
-        if (wantsSpecial) brain.specialCooldown = 2.6f
-        if (wantsTech) brain.techCooldown = 4.2f
-        if (wantsDodge) brain.dodgeCooldown = 1.8f
-        if (wantsMelee) brain.attackCooldown = 0.42f
+        val cdScale = SquadRules.allyCooldownMultiplier(f.squadRank)
+        if (wantsUltimate) brain.ultCooldown = 7.5f * cdScale
+        if (wantsSpecial) brain.specialCooldown = 2.6f * cdScale
+        if (wantsTech) brain.techCooldown = 4.2f * cdScale
+        if (wantsDodge) brain.dodgeCooldown = 1.8f * cdScale
+        if (wantsMelee) brain.attackCooldown = 0.42f * cdScale
 
         val desiredMove = when {
             dist > 105f -> dir
@@ -597,7 +661,7 @@ class CombatEngine(
         if (input.transformPressed && canTransform && !f.isTransformed && f.chakra >= transformChakraCost && !locked) {
             f.chakra -= transformChakraCost
             f.isTransformed = true
-            f.transformTimer = 15f
+            f.transformTimer = 15f + fStats.transformBonusDurationSec
             f.actionState = FighterActionState.TRANSFORM
             f.stateTimer = 0f
             f.stateDuration = 0.45f
@@ -792,8 +856,8 @@ class CombatEngine(
         )
         if (locked) return
 
-        // Slightly spread multi-enemy cadence so 2-5 enemies don't overwhelm on the exact same frame
-        val swarmDelayScale = if (enemies.size > 1) 1f + (enemies.size - 1) * 0.14f else 1f
+        // Slightly spread multi-enemy cadence while keeping battles intense and challenging
+        val swarmDelayScale = if (enemies.size > 1) 1f + (enemies.size - 1) * 0.08f else 1f
         brain.attackCooldown = (brain.attackCooldown - dt).coerceAtLeast(0f)
         brain.specialCooldown = (brain.specialCooldown - dt).coerceAtLeast(0f)
         brain.blockTimer = (brain.blockTimer - dt).coerceAtLeast(0f)
@@ -812,26 +876,26 @@ class CombatEngine(
         }
 
         val playerAttacking = targetHero.actionState in setOf(FighterActionState.ATTACK_1, FighterActionState.ATTACK_2)
-        if (playerAttacking && dist < 135f && e.isGrounded && brain.decisionTimer <= 0f) {
+        if (playerAttacking && dist < 140f && e.isGrounded && brain.decisionTimer <= 0f) {
             val blockChance = when (e.behaviorType) {
-                EnemyBehaviorType.ANBU_RUSHER -> 0.18f
-                EnemyBehaviorType.ELITE_BLADE -> 0.36f
-                EnemyBehaviorType.AKATSUKI_CASTER -> 0.25f
-                EnemyBehaviorType.BOSS_KAGE -> 0.32f
+                EnemyBehaviorType.ANBU_RUSHER -> 0.26f
+                EnemyBehaviorType.ELITE_BLADE -> 0.44f
+                EnemyBehaviorType.AKATSUKI_CASTER -> 0.32f
+                EnemyBehaviorType.BOSS_KAGE -> 0.42f
             }
             if (Random.nextFloat() < blockChance) {
-                brain.blockTimer = 0.45f
-                brain.decisionTimer = 0.45f
+                brain.blockTimer = 0.42f
+                brain.decisionTimer = 0.40f
                 return
             }
         }
 
         if (brain.decisionTimer <= 0f) {
             brain.decisionTimer = when (e.behaviorType) {
-                EnemyBehaviorType.ANBU_RUSHER -> 0.28f
-                EnemyBehaviorType.ELITE_BLADE -> 0.24f
-                EnemyBehaviorType.AKATSUKI_CASTER -> 0.32f
-                EnemyBehaviorType.BOSS_KAGE -> if (e.bossPhase == 2) 0.18f else 0.25f
+                EnemyBehaviorType.ANBU_RUSHER -> 0.22f
+                EnemyBehaviorType.ELITE_BLADE -> 0.19f
+                EnemyBehaviorType.AKATSUKI_CASTER -> 0.25f
+                EnemyBehaviorType.BOSS_KAGE -> if (e.bossPhase == 2) 0.15f else 0.20f
             } * swarmDelayScale
 
             when (e.behaviorType) {
@@ -892,7 +956,7 @@ class CombatEngine(
             e.stateDuration = 0.38f
             e.attackHitDelivered = false
             e.vx = dirToPlayer * 140f
-            brain.attackCooldown = (if (e.bossPhase == 2) 0.55f else 0.85f) * swarmDelayScale
+            brain.attackCooldown = (if (e.bossPhase == 2) 0.45f else 0.68f) * swarmDelayScale
             soundManager?.playSlash()
             slashArcs += SlashArc(e.x + dirToPlayer * 48f, e.y - 60f, e.facingRight, 62f, e.accentColor, 0.18f, 0.18f)
             return
@@ -1153,13 +1217,13 @@ class CombatEngine(
         if (hitTargets.isEmpty()) return
 
         attacker.attackHitDelivered = true
-        val comboBoost = if (aStats.hasComboBoost) 1.22f else 1f
+        val comboBoost = if (aStats.hasComboBoost) aStats.comboDamageMultiplier else 1f
         val transformBoost = if (attacker.isTransformed) 1.35f else 1f
         val baseMult = when (attacker.actionState) {
             FighterActionState.ATTACK_1 -> 1.0f * comboBoost
             FighterActionState.ATTACK_2 -> 1.15f * comboBoost
             FighterActionState.ATTACK_3 -> 1.45f * comboBoost
-            FighterActionState.ULTIMATE -> if (aStats.hasCelestialOverload) 4.1f else 3.1f
+            FighterActionState.ULTIMATE -> (if (aStats.hasCelestialOverload) 4.1f else 3.1f) * aStats.ultimateDamageMultiplier
             else -> 1.0f
         }
         val heavyStrike = attacker.actionState == FighterActionState.ATTACK_3 || attacker.actionState == FighterActionState.ULTIMATE
@@ -1194,13 +1258,13 @@ class CombatEngine(
 
         if (dx in -35f..reach && dy < 115f) {
             attacker.attackHitDelivered = true
-            val comboBoost = if (aStats.hasComboBoost) 1.22f else 1f
+            val comboBoost = if (aStats.hasComboBoost) aStats.comboDamageMultiplier else 1f
             val transformBoost = if (attacker.isTransformed) 1.35f else 1f
             val baseMult = when (attacker.actionState) {
                 FighterActionState.ATTACK_1 -> 1.0f * comboBoost
                 FighterActionState.ATTACK_2 -> 1.15f * comboBoost
                 FighterActionState.ATTACK_3 -> 1.45f * comboBoost
-                FighterActionState.ULTIMATE -> if (aStats.hasCelestialOverload) 4.1f else 3.1f
+                FighterActionState.ULTIMATE -> (if (aStats.hasCelestialOverload) 4.1f else 3.1f) * aStats.ultimateDamageMultiplier
                 else -> 1.0f
             }
             dealDamage(
@@ -1378,7 +1442,12 @@ class CombatEngine(
         val critBonus = if (attacker.sharinganTimer > 0f) 0.2f else 0f
         val isCrit = !isBlocked && Random.nextFloat() < (attacker.critChance + critBonus)
         var dmg = (rawDamage - defender.defense * 0.45f).coerceAtLeast(4f)
-        if (isCrit) dmg *= 1.55f
+        val critMult = when {
+            attacker.playerSlot == 1 -> stats.critDamageMultiplier
+            attacker.playerSlot >= 10 -> squadCompanions.getOrNull(attacker.playerSlot - 10)?.stats?.critDamageMultiplier ?: 1.55f
+            else -> 1.55f
+        }
+        if (isCrit) dmg *= critMult
         if (isBlocked) {
             dmg *= 0.25f
             defender.chakra = (defender.chakra + 8f).coerceAtMost(defender.maxChakra)

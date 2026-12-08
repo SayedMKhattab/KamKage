@@ -12,9 +12,9 @@ enum class RankTier(val order: Int, val label: String, val accentHex: Long) {
 }
 
 enum class GameDifficulty(val label: String, val enemyMultiplier: Float, val rewardMultiplier: Float) {
-    GENIN("Genin (Normal)", 0.85f, 0.9f),
-    CHUNIN("Chunin (Standard)", 1.0f, 1.0f),
-    KAGE("Kage (Hardcore)", 1.32f, 1.35f)
+    GENIN("Genin (Normal)", 1.0f, 0.9f),
+    CHUNIN("Chunin (Standard)", 1.28f, 1.0f),
+    KAGE("Kage (Hardcore)", 1.72f, 1.40f)
 }
 
 enum class AppLanguage(val code: String, val displayName: String, val shortBadge: String) {
@@ -584,8 +584,11 @@ data class SkillNode(
     val costSp: Int,
     val prerequisiteId: String?,
     val description: String,
-    val effectSummary: String
-)
+    val effectSummary: String,
+    val maxRank: Int = 12
+) {
+    fun costForNextRank(currentRank: Int): Int = costSp + (currentRank / 4)
+}
 
 object SkillTreeCatalog {
     val nodes: List<SkillNode> = listOf(
@@ -597,7 +600,8 @@ object SkillTreeCatalog {
             costSp = 1,
             prerequisiteId = null,
             description = "Hardens your shinobi strikes with focused impact.",
-            effectSummary = "+12 Attack Power"
+            effectSummary = "+12 ATK per rank",
+            maxRank = 15
         ),
         SkillNode(
             id = "tai_2",
@@ -607,7 +611,8 @@ object SkillTreeCatalog {
             costSp = 1,
             prerequisiteId = "tai_1",
             description = "Extends dodge invulnerability and movement agility.",
-            effectSummary = "+16 Speed & Longer Dodge I-Frames"
+            effectSummary = "+12 SPD & Longer Dodge I-Frames (+4 SPD/rank)",
+            maxRank = 10
         ),
         SkillNode(
             id = "tai_3",
@@ -617,7 +622,19 @@ object SkillTreeCatalog {
             costSp = 2,
             prerequisiteId = "tai_2",
             description = "Channels lethal precision into every melee chain.",
-            effectSummary = "+15% Crit Chance & +22% Combo Damage"
+            effectSummary = "+10% Crit & +15% Combo (+3% Crit/+6% Combo per rank)",
+            maxRank = 10
+        ),
+        SkillNode(
+            id = "tai_4",
+            name = "Eight Gates Overdrive",
+            branch = SkillBranch.TAIJUTSU,
+            tier = 4,
+            costSp = 2,
+            prerequisiteId = "tai_3",
+            description = "Unleashes inner gate physical limits across all strikes.",
+            effectSummary = "+22 ATK & +8% Crit DMG per rank",
+            maxRank = 10
         ),
         SkillNode(
             id = "nin_1",
@@ -627,7 +644,8 @@ object SkillTreeCatalog {
             costSp = 1,
             prerequisiteId = null,
             description = "Empowers your Special Jutsu with condensed fire chakra.",
-            effectSummary = "+20% Special Damage & -5 Chakra Cost"
+            effectSummary = "+12% Special DMG per rank & -5 CK Cost",
+            maxRank = 15
         ),
         SkillNode(
             id = "nin_2",
@@ -636,8 +654,9 @@ object SkillTreeCatalog {
             tier = 2,
             costSp = 1,
             prerequisiteId = "nin_1",
-            description = "Your Special Jutsu launches an additional piercing kunai-flame volley.",
-            effectSummary = "Dual Projectile Special Jutsu"
+            description = "Launches a second piercing wave and amplifies Ninjutsu Techs.",
+            effectSummary = "Dual Special Wave & +10% Tech DMG per rank",
+            maxRank = 10
         ),
         SkillNode(
             id = "nin_3",
@@ -646,8 +665,20 @@ object SkillTreeCatalog {
             tier = 3,
             costSp = 2,
             prerequisiteId = "nin_2",
-            description = "Unlocks the Awaken transformation button in battle.",
-            effectSummary = "Transform: +35% ATK, +20% SPD, Chakra Aura"
+            description = "Unlocks the Awaken transformation and deepens mode duration.",
+            effectSummary = "Transform Awaken (+35% ATK) & +1.5s Duration/rank",
+            maxRank = 10
+        ),
+        SkillNode(
+            id = "nin_4",
+            name = "Forbidden Scroll Mastery",
+            branch = SkillBranch.NINJUTSU,
+            tier = 4,
+            costSp = 2,
+            prerequisiteId = "nin_3",
+            description = "Resonates all Jutsu and Bijuu attacks with forbidden seals.",
+            effectSummary = "+10% All Jutsu & Bijuu DMG per rank",
+            maxRank = 10
         ),
         SkillNode(
             id = "chk_1",
@@ -657,7 +688,8 @@ object SkillTreeCatalog {
             costSp = 1,
             prerequisiteId = null,
             description = "Reinforces body meridians against heavy shinobi blows.",
-            effectSummary = "+80 Max HP & +8 Defense"
+            effectSummary = "+80 Max HP & +8 DEF per rank",
+            maxRank = 15
         ),
         SkillNode(
             id = "chk_2",
@@ -667,7 +699,8 @@ object SkillTreeCatalog {
             costSp = 1,
             prerequisiteId = "chk_1",
             description = "Expands chakra reserves and accelerates natural recovery.",
-            effectSummary = "+40 Max Chakra & +50% Chakra Regen"
+            effectSummary = "+28 Max CK & +15% CK Regen per rank",
+            maxRank = 12
         ),
         SkillNode(
             id = "chk_3",
@@ -677,7 +710,19 @@ object SkillTreeCatalog {
             costSp = 2,
             prerequisiteId = "chk_2",
             description = "Supercharges your Ultimate Ability and restores vitality on cast.",
-            effectSummary = "+35% Ultimate Damage & Heal 15% HP on Cast"
+            effectSummary = "+20% Ultimate DMG (+10%/rank) & Heal 15% HP",
+            maxRank = 10
+        ),
+        SkillNode(
+            id = "chk_4",
+            name = "Sage Command Seal",
+            branch = SkillBranch.CHAKRA_CONTROL,
+            tier = 4,
+            costSp = 2,
+            prerequisiteId = "chk_3",
+            description = "Empowers your Auto-Squad allies and Bijuu chakra bond.",
+            effectSummary = "+9% Squad Ally & Bijuu Power per rank",
+            maxRank = 10
         )
     )
 
@@ -711,11 +756,11 @@ data class EquipmentItem(
     fun defAt(level: Int): Int = baseDef + (level - 1) * defPerLevel
     fun hpAt(level: Int): Int = baseHp + (level - 1) * hpPerLevel
     fun chakraAt(level: Int): Int = baseChakra + (level - 1) * chakraPerLevel
-    fun upgradeCost(currentLevel: Int): Int = 90 + currentLevel * 85
+    fun upgradeCost(currentLevel: Int): Int = 90 + currentLevel * 125 + currentLevel * currentLevel * 16
 }
 
 object EquipmentCatalog {
-    const val maxLevel = 5
+    const val maxLevel = 25
 
     val items: List<EquipmentItem> = listOf(
         EquipmentItem(
@@ -817,6 +862,102 @@ object EquipmentCatalog {
     fun getById(id: String): EquipmentItem = items.firstOrNull { it.id == id } ?: items.first()
 }
 
+data class ShinobiResourceItem(
+    val id: String,
+    val name: String,
+    val nameAr: String,
+    val description: String,
+    val descriptionAr: String,
+    val bonusLabel: String,
+    val bonusLabelAr: String,
+    val baseCost: Int,
+    val stepCost: Int,
+    val maxLevel: Int = 30,
+    val accentColor: Color
+) {
+    fun costForNext(currentLevel: Int): Int =
+        baseCost + currentLevel * stepCost + (currentLevel * currentLevel) * 18
+}
+
+object TrainingResourceCatalog {
+    val resources: List<ShinobiResourceItem> = listOf(
+        ShinobiResourceItem(
+            id = "scroll_atk",
+            name = "Crimson Attack Scroll",
+            nameAr = "لفافة الهجوم القرمزية",
+            description = "Forbidden taijutsu manual sharpening every strike.",
+            descriptionAr = "مخطوطة قتالية تزيد قوة ضرباتك باستمرار.",
+            bonusLabel = "+12 ATK per level",
+            bonusLabelAr = "+12 هجوم لكل مستوى",
+            baseCost = 180,
+            stepCost = 140,
+            accentColor = Color(0xFFE63946)
+        ),
+        ShinobiResourceItem(
+            id = "elixir_hp",
+            name = "Konoha Vitality Elixir",
+            nameAr = "إكسير الحيوية الكونوهاوي",
+            description = "Medicinal brew that fortifies shinobi endurance.",
+            descriptionAr = "جرعة طبية ترفع أقصى صحة في كل معركة.",
+            bonusLabel = "+85 Max HP per level",
+            bonusLabelAr = "+85 صحة قصوى لكل مستوى",
+            baseCost = 160,
+            stepCost = 125,
+            accentColor = Color(0xFF52B788)
+        ),
+        ShinobiResourceItem(
+            id = "seal_def",
+            name = "Iron Bastion Seal",
+            nameAr = "ختم الحصن الحديدي",
+            description = "Protective chakra talisman absorbing heavy blows.",
+            descriptionAr = "ختم دفاعي يقلل الضرر القادم من الأعداء.",
+            bonusLabel = "+7 DEF per level",
+            bonusLabelAr = "+7 دفاع لكل مستوى",
+            baseCost = 170,
+            stepCost = 130,
+            accentColor = Color(0xFF4CC9F0)
+        ),
+        ShinobiResourceItem(
+            id = "core_chakra",
+            name = "Sage Chakra Core",
+            nameAr = "نواة تشاكرا الحكيم",
+            description = "Condensed natural energy accelerating jutsu recovery.",
+            descriptionAr = "طاقة طبيعية توسع مخزون التشاكرا وتجددها.",
+            bonusLabel = "+18 Max CK & +1.2 CK/s per level",
+            bonusLabelAr = "+18 تشاكرا و +1.2 تجدد/ث لكل مستوى",
+            baseCost = 200,
+            stepCost = 155,
+            accentColor = Color(0xFF9D4EDD)
+        ),
+        ShinobiResourceItem(
+            id = "manual_crit",
+            name = "ANBU Precision Manual",
+            nameAr = "دليل دقة الأنبو",
+            description = "Black-ops assassination drills raising crit & speed.",
+            descriptionAr = "تدريبات الأنبو لرفع الضربات الحرجة والسرعة.",
+            bonusLabel = "+2% Crit & +5 SPD per level",
+            bonusLabelAr = "+2% حرج و +5 سرعة لكل مستوى",
+            baseCost = 220,
+            stepCost = 170,
+            accentColor = Color(0xFFFFB703)
+        ),
+        ShinobiResourceItem(
+            id = "tome_bijuu",
+            name = "Bijuu & Squad Command Tome",
+            nameAr = "مجلد قيادة الفريق والبيجو",
+            description = "Boosts Tailed Beast bombs and Auto-Squad combat output.",
+            descriptionAr = "يعزز ضربات البيجو وأداء شخصيات فريقك المساعدة.",
+            bonusLabel = "+8% Bijuu & Squad Power per level",
+            bonusLabelAr = "+8% قوة البيجو والفريق لكل مستوى",
+            baseCost = 340,
+            stepCost = 240,
+            accentColor = Color(0xFFFF5400)
+        )
+    )
+
+    fun getById(id: String): ShinobiResourceItem? = resources.firstOrNull { it.id == id }
+}
+
 data class EnemyConfig(
     val id: String,
     val name: String,
@@ -866,7 +1007,7 @@ object StageCatalog {
             difficultyLabel = "Genin",
             rankTier = RankTier.ANBU,
             biome = ArenaBiome.BLOOD_WATCHTOWER,
-            recommendedPower = 110,
+            recommendedPower = 130,
             rewardGold = 120,
             rewardXp = 100,
             rewardPreview = "+120G • +100 XP • Unlocks Kaelen",
@@ -878,10 +1019,10 @@ object StageCatalog {
                 rankTier = RankTier.ANBU,
                 behaviorType = EnemyBehaviorType.ANBU_RUSHER,
                 isBoss = false,
-                maxHp = 220,
-                attackPower = 16,
-                defense = 4,
-                moveSpeed = 225f,
+                maxHp = 275,
+                attackPower = 19,
+                defense = 5,
+                moveSpeed = 235f,
                 bodyColor = Color(0xFF2B2D42),
                 accentColor = Color(0xFF9E9E9E),
                 description = "Fast melee rusher who leaps back to throw steel kunai."
@@ -896,7 +1037,7 @@ object StageCatalog {
             difficultyLabel = "Genin+",
             rankTier = RankTier.ANBU,
             biome = ArenaBiome.BLOOD_WATCHTOWER,
-            recommendedPower = 145,
+            recommendedPower = 175,
             rewardGold = 165,
             rewardXp = 140,
             rewardPreview = "+165G • +140 XP • Unlocks Sakura",
@@ -908,10 +1049,10 @@ object StageCatalog {
                 rankTier = RankTier.ANBU,
                 behaviorType = EnemyBehaviorType.ANBU_RUSHER,
                 isBoss = false,
-                maxHp = 310,
-                attackPower = 20,
-                defense = 6,
-                moveSpeed = 240f,
+                maxHp = 420,
+                attackPower = 26,
+                defense = 8,
+                moveSpeed = 250f,
                 bodyColor = Color(0xFFFF4D8D),
                 accentColor = Color(0xFFFFB3C6),
                 description = "Charges forward with heavy Cherry Blossom punches."
@@ -926,7 +1067,7 @@ object StageCatalog {
             difficultyLabel = "Chunin",
             rankTier = RankTier.ELITE_NINJA,
             biome = ArenaBiome.CURSED_BRIDGE,
-            recommendedPower = 190,
+            recommendedPower = 230,
             rewardGold = 220,
             rewardXp = 185,
             rewardPreview = "+220G • +185 XP • Unlocks Sasuke",
@@ -938,10 +1079,10 @@ object StageCatalog {
                 rankTier = RankTier.ELITE_NINJA,
                 behaviorType = EnemyBehaviorType.ELITE_BLADE,
                 isBoss = false,
-                maxHp = 420,
-                attackPower = 25,
-                defense = 8,
-                moveSpeed = 260f,
+                maxHp = 580,
+                attackPower = 33,
+                defense = 11,
+                moveSpeed = 270f,
                 bodyColor = Color(0xFF3F37C9),
                 accentColor = Color(0xFF9D4EDD),
                 description = "Uses lunging Chidori dashes, blocks combos, and counters fast."
@@ -956,7 +1097,7 @@ object StageCatalog {
             difficultyLabel = "Chunin+",
             rankTier = RankTier.ELITE_NINJA,
             biome = ArenaBiome.CURSED_BRIDGE,
-            recommendedPower = 240,
+            recommendedPower = 290,
             rewardGold = 280,
             rewardXp = 240,
             rewardPreview = "+280G • +240 XP • Unlocks Rock Lee",
@@ -968,10 +1109,10 @@ object StageCatalog {
                 rankTier = RankTier.ELITE_NINJA,
                 behaviorType = EnemyBehaviorType.ELITE_BLADE,
                 isBoss = false,
-                maxHp = 520,
-                attackPower = 29,
-                defense = 9,
-                moveSpeed = 285f,
+                maxHp = 740,
+                attackPower = 38,
+                defense = 12,
+                moveSpeed = 295f,
                 bodyColor = Color(0xFF2D936C),
                 accentColor = Color(0xFF80ED99),
                 description = "Relentless close-range rushes with Leaf Hurricane kicks."
@@ -986,7 +1127,7 @@ object StageCatalog {
             difficultyLabel = "Jonin Boss",
             rankTier = RankTier.LEGENDARY_SHINOBI,
             biome = ArenaBiome.BLOOD_WATCHTOWER,
-            recommendedPower = 300,
+            recommendedPower = 370,
             rewardGold = 420,
             rewardXp = 360,
             rewardPreview = "+420G • +360 XP • Unlocks Kakashi",
@@ -998,10 +1139,10 @@ object StageCatalog {
                 rankTier = RankTier.LEGENDARY_SHINOBI,
                 behaviorType = EnemyBehaviorType.BOSS_KAGE,
                 isBoss = true,
-                maxHp = 760,
-                attackPower = 33,
-                defense = 11,
-                moveSpeed = 265f,
+                maxHp = 1120,
+                attackPower = 44,
+                defense = 15,
+                moveSpeed = 278f,
                 bodyColor = Color(0xFF3A7D5C),
                 accentColor = Color(0xFF48CAE4),
                 description = "2-Phase Boss! Strikes with Raikiri lunges and Lightning seals."
@@ -1016,7 +1157,7 @@ object StageCatalog {
             difficultyLabel = "Jonin",
             rankTier = RankTier.LEGENDARY_SHINOBI,
             biome = ArenaBiome.CRIMSON_SHRINE,
-            recommendedPower = 360,
+            recommendedPower = 450,
             rewardGold = 490,
             rewardXp = 420,
             rewardPreview = "+490G • +420 XP • Unlocks Gaara",
@@ -1028,10 +1169,10 @@ object StageCatalog {
                 rankTier = RankTier.LEGENDARY_SHINOBI,
                 behaviorType = EnemyBehaviorType.AKATSUKI_CASTER,
                 isBoss = false,
-                maxHp = 880,
-                attackPower = 37,
-                defense = 14,
-                moveSpeed = 240f,
+                maxHp = 1320,
+                attackPower = 50,
+                defense = 19,
+                moveSpeed = 250f,
                 bodyColor = Color(0xFF8C2F39),
                 accentColor = Color(0xFFE9C46A),
                 description = "Controls mid-range sand waves and high armor defense."
@@ -1046,7 +1187,7 @@ object StageCatalog {
             difficultyLabel = "S-Rank",
             rankTier = RankTier.AKATSUKI,
             biome = ArenaBiome.CRIMSON_SHRINE,
-            recommendedPower = 430,
+            recommendedPower = 540,
             rewardGold = 580,
             rewardXp = 500,
             rewardPreview = "+580G • +500 XP • Unlocks Deidara",
@@ -1058,10 +1199,10 @@ object StageCatalog {
                 rankTier = RankTier.AKATSUKI,
                 behaviorType = EnemyBehaviorType.AKATSUKI_CASTER,
                 isBoss = false,
-                maxHp = 1020,
-                attackPower = 41,
-                defense = 13,
-                moveSpeed = 255f,
+                maxHp = 1560,
+                attackPower = 56,
+                defense = 18,
+                moveSpeed = 266f,
                 bodyColor = Color(0xFF2B2D42),
                 accentColor = Color(0xFFFFBE0B),
                 description = "Fires explosive clay volleys and blinks away from pressure."
@@ -1076,7 +1217,7 @@ object StageCatalog {
             difficultyLabel = "S-Rank+",
             rankTier = RankTier.AKATSUKI,
             biome = ArenaBiome.CRIMSON_SHRINE,
-            recommendedPower = 510,
+            recommendedPower = 650,
             rewardGold = 760,
             rewardXp = 650,
             rewardPreview = "+760G • +650 XP • Unlocks Itachi",
@@ -1088,10 +1229,10 @@ object StageCatalog {
                 rankTier = RankTier.AKATSUKI,
                 behaviorType = EnemyBehaviorType.AKATSUKI_CASTER,
                 isBoss = false,
-                maxHp = 1320,
-                attackPower = 46,
-                defense = 16,
-                moveSpeed = 265f,
+                maxHp = 1980,
+                attackPower = 64,
+                defense = 22,
+                moveSpeed = 278f,
                 bodyColor = Color(0xFF1E1420),
                 accentColor = Color(0xFFE63946),
                 description = "Mangekyo master unleashing Amaterasu flames and crow illusions."
@@ -1106,7 +1247,7 @@ object StageCatalog {
             difficultyLabel = "Six Paths",
             rankTier = RankTier.TAILED_BEASTS,
             biome = ArenaBiome.ECLIPSE_SUMMIT,
-            recommendedPower = 600,
+            recommendedPower = 770,
             rewardGold = 980,
             rewardXp = 840,
             rewardPreview = "+980G • +840 XP • Unlocks Pain",
@@ -1118,10 +1259,10 @@ object StageCatalog {
                 rankTier = RankTier.TAILED_BEASTS,
                 behaviorType = EnemyBehaviorType.AKATSUKI_CASTER,
                 isBoss = false,
-                maxHp = 1650,
-                attackPower = 52,
-                defense = 18,
-                moveSpeed = 270f,
+                maxHp = 2480,
+                attackPower = 72,
+                defense = 25,
+                moveSpeed = 285f,
                 bodyColor = Color(0xFF2B1B30),
                 accentColor = Color(0xFFB5179E),
                 description = "Wields Rinnegan gravity waves before the Stage 10 Final Boss."
@@ -1136,7 +1277,7 @@ object StageCatalog {
             difficultyLabel = "Final Boss",
             rankTier = RankTier.FINAL_BOSS,
             biome = ArenaBiome.ECLIPSE_SUMMIT,
-            recommendedPower = 720,
+            recommendedPower = 920,
             rewardGold = 1500,
             rewardXp = 1300,
             rewardPreview = "+1500G • +1300 XP • Unlocks Madara",
@@ -1148,10 +1289,10 @@ object StageCatalog {
                 rankTier = RankTier.FINAL_BOSS,
                 behaviorType = EnemyBehaviorType.BOSS_KAGE,
                 isBoss = true,
-                maxHp = 2150,
-                attackPower = 60,
-                defense = 22,
-                moveSpeed = 282f,
+                maxHp = 3250,
+                attackPower = 82,
+                defense = 30,
+                moveSpeed = 296f,
                 bodyColor = Color(0xFF7A092B),
                 accentColor = Color(0xFF9D4EDD),
                 description = "Final 2-Phase Boss! Perfect Susanoo cleaves & Tengai Shinsei meteors."
@@ -1184,6 +1325,9 @@ data class PlayerProgress(
     val gold: Int = 160,
     val skillPoints: Int = 1,
     val unlockedSkillIds: Set<String> = emptySet(),
+    val skillRanks: Map<String, Int> = emptyMap(),
+    val resourceLevels: Map<String, Int> = emptyMap(),
+    val squadUpgradeLevels: Map<String, Int> = emptyMap(),
     val unlockedCharacterIds: Set<String> = setOf("naruto"),
     val selectedCharacterId: String = "naruto",
     val equippedWeaponId: String = "iron_kunai",
@@ -1211,6 +1355,16 @@ data class PlayerProgress(
     fun xpToNextLevel(): Int = 100 + (level - 1) * 75
 
     fun getEquipmentLevel(id: String): Int = equipmentLevels[id] ?: 1
+
+    fun getSkillRank(id: String): Int =
+        (skillRanks[id] ?: if (id in unlockedSkillIds) 1 else 0).coerceAtLeast(0)
+
+    fun isSkillUnlocked(id: String): Boolean = getSkillRank(id) >= 1
+
+    fun getResourceLevel(id: String): Int = (resourceLevels[id] ?: 0).coerceAtLeast(0)
+
+    fun getSquadRank(characterId: String): Int =
+        (squadUpgradeLevels[characterId] ?: 1).coerceIn(1, SquadRules.MAX_ALLY_RANK)
 
     fun bestStarsForStage(stageId: String): Int = stageBestStars[stageId] ?: 0
 
@@ -1247,18 +1401,49 @@ data class PlayerProgress(
         var critChance = 0.08f + weapon.bonusCrit + talisman.bonusCrit
         var chakraRegen = 7.5f * (1f + talisman.bonusRegenPct)
 
-        if ("tai_1" in unlockedSkillIds) attack += 12
-        if ("tai_2" in unlockedSkillIds) speed += 16
-        if ("tai_3" in unlockedSkillIds) critChance += 0.15f
+        // Multi-rank Skill Tree bonuses
+        val tai1 = getSkillRank("tai_1")
+        val tai2 = getSkillRank("tai_2")
+        val tai3 = getSkillRank("tai_3")
+        val tai4 = getSkillRank("tai_4")
+        val nin1 = getSkillRank("nin_1")
+        val nin2 = getSkillRank("nin_2")
+        val nin3 = getSkillRank("nin_3")
+        val nin4 = getSkillRank("nin_4")
+        val chk1 = getSkillRank("chk_1")
+        val chk2 = getSkillRank("chk_2")
+        val chk3 = getSkillRank("chk_3")
+        val chk4 = getSkillRank("chk_4")
 
-        if ("chk_1" in unlockedSkillIds) {
-            maxHp += 80
-            defense += 8
+        if (tai1 > 0) attack += 12 * tai1
+        if (tai2 > 0) speed += 12 + 4 * tai2
+        if (tai3 > 0) critChance += 0.12f + (tai3 - 1) * 0.03f
+        if (tai4 > 0) attack += 22 * tai4
+
+        if (chk1 > 0) {
+            maxHp += 80 * chk1
+            defense += 8 * chk1
         }
-        if ("chk_2" in unlockedSkillIds) {
-            maxChakra += 40
-            chakraRegen *= 1.5f
+        if (chk2 > 0) {
+            maxChakra += 40 + (chk2 - 1) * 28
+            chakraRegen *= (1.35f + chk2 * 0.15f)
         }
+
+        // Training Resource upgrades (Gold Sinks)
+        val rAtk = getResourceLevel("scroll_atk")
+        val rHp = getResourceLevel("elixir_hp")
+        val rDef = getResourceLevel("seal_def")
+        val rCk = getResourceLevel("core_chakra")
+        val rCrit = getResourceLevel("manual_crit")
+        val rBijuu = getResourceLevel("tome_bijuu")
+
+        attack += rAtk * 12
+        maxHp += rHp * 85
+        defense += rDef * 7
+        maxChakra += rCk * 18
+        chakraRegen += rCk * 1.2f
+        critChance += rCrit * 0.02f
+        speed += rCrit * 5
 
         bijuuForCharacter(hero.id)?.let { beast ->
             maxHp = (maxHp * (1f + beast.hpBonusPct)).toInt()
@@ -1267,20 +1452,34 @@ data class PlayerProgress(
             chakraRegen += beast.chakraRegenBonus
         }
 
+        val specialMult = (1f + nin1 * 0.12f + nin4 * 0.10f)
+        val techMult = (1f + nin2 * 0.10f + nin4 * 0.10f)
+        val ultMult = (1f + chk3 * 0.14f + nin4 * 0.08f)
+        val comboMult = if (tai3 > 0) 1.18f + (tai3 - 1) * 0.06f else 1f
+        val critMult = 1.55f + tai4 * 0.08f
+        val squadBijuuMult = 1f + chk4 * 0.09f + rBijuu * 0.08f
+
         return ComputedPlayerStats(
             maxHp = maxHp,
             maxChakra = maxChakra,
             attack = attack,
             defense = defense,
             speed = speed,
-            critChance = critChance.coerceAtMost(0.65f),
+            critChance = critChance.coerceAtMost(0.75f),
             chakraRegenPerSec = chakraRegen,
-            hasExtendedDodge = "tai_2" in unlockedSkillIds,
-            hasComboBoost = "tai_3" in unlockedSkillIds,
-            hasFlameSeal = "nin_1" in unlockedSkillIds,
-            hasTwinDragon = "nin_2" in unlockedSkillIds,
-            hasTransformation = "nin_3" in unlockedSkillIds,
-            hasCelestialOverload = "chk_3" in unlockedSkillIds
+            hasExtendedDodge = tai2 > 0,
+            hasComboBoost = tai3 > 0,
+            hasFlameSeal = nin1 > 0,
+            hasTwinDragon = nin2 > 0,
+            hasTransformation = nin3 > 0,
+            hasCelestialOverload = chk3 > 0,
+            specialDamageMultiplier = specialMult,
+            techDamageMultiplier = techMult,
+            ultimateDamageMultiplier = ultMult,
+            comboDamageMultiplier = comboMult,
+            critDamageMultiplier = critMult,
+            squadBijuuMultiplier = squadBijuuMult,
+            transformBonusDurationSec = if (nin3 > 1) (nin3 - 1) * 1.5f else 0f
         )
     }
 }
@@ -1298,7 +1497,14 @@ data class ComputedPlayerStats(
     val hasFlameSeal: Boolean,
     val hasTwinDragon: Boolean,
     val hasTransformation: Boolean,
-    val hasCelestialOverload: Boolean
+    val hasCelestialOverload: Boolean,
+    val specialDamageMultiplier: Float = 1f,
+    val techDamageMultiplier: Float = 1f,
+    val ultimateDamageMultiplier: Float = 1f,
+    val comboDamageMultiplier: Float = 1f,
+    val critDamageMultiplier: Float = 1.55f,
+    val squadBijuuMultiplier: Float = 1f,
+    val transformBonusDurationSec: Float = 0f
 ) {
     val powerRating: Int
         get() = (maxHp / 2) + (attack * 4) + (defense * 3) + (speed / 2) + (maxChakra / 2)

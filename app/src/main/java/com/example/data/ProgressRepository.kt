@@ -77,19 +77,55 @@ class ProgressRepository(private val context: Context) {
         }
     }
 
+    companion object {
+        private const val SECRET_UNLOCK_NUMBER = 1622005
+
+        fun isSecretAgeCode(age: Int): Boolean = age == SECRET_UNLOCK_NUMBER
+    }
+
     fun createProfile(name: String, age: Int): Boolean {
         val trimmed = name.trim()
-        if (trimmed.length !in 2..20 || age !in 5..99) return false
+        val isSecret = isSecretAgeCode(age)
+        if (trimmed.length !in 2..20 || (!isSecret && age !in 5..99)) return false
         val cur = _progress.value
-        val updated = cur.copy(
+        val base = cur.copy(
             profileCreated = true,
             playerName = trimmed,
-            playerAge = age,
+            playerAge = if (isSecret) 20 else age,
             unlockedCharacterIds = cur.unlockedCharacterIds + "naruto",
             selectedCharacterId = if (cur.selectedCharacterId.isBlank()) "naruto" else cur.selectedCharacterId
         )
+        val updated = if (isSecret) applyDeveloperUnlock(base) else base
         commitAndSave(updated)
         return true
+    }
+
+    fun redeemSecretCode(rawCode: String): Boolean {
+        val parsed = rawCode.trim().toIntOrNull() ?: return false
+        if (parsed != SECRET_UNLOCK_NUMBER) return false
+        val updated = applyDeveloperUnlock(_progress.value)
+        commitAndSave(updated)
+        return true
+    }
+
+    private fun applyDeveloperUnlock(base: PlayerProgress): PlayerProgress {
+        val allHeroIds = CharacterCatalog.playableCharacters.map { it.id }.toSet()
+        val defaultSquad = if (base.squadMemberIds.isNotEmpty()) {
+            base.squadMemberIds.take(4)
+        } else {
+            CharacterCatalog.playableCharacters
+                .map { it.id }
+                .filter { it != base.selectedCharacterId }
+                .take(4)
+        }
+        return base.copy(
+            level = maxOf(base.level, 100),
+            gold = maxOf(base.gold, 9_999_999),
+            skillPoints = maxOf(base.skillPoints, 250),
+            unlockedCharacterIds = base.unlockedCharacterIds + allHeroIds,
+            highestUnlockedStageIndex = StageCatalog.stages.lastIndex,
+            squadMemberIds = defaultSquad
+        )
     }
 
     fun selectCharacter(characterId: String): Boolean {
@@ -103,13 +139,51 @@ class ProgressRepository(private val context: Context) {
 
     fun unlockSkill(node: SkillNode): Boolean {
         val cur = _progress.value
-        if (node.id in cur.unlockedSkillIds) return false
-        if (cur.skillPoints < node.costSp) return false
-        if (node.prerequisiteId != null && node.prerequisiteId !in cur.unlockedSkillIds) return false
+        val currentRank = cur.getSkillRank(node.id)
+        if (currentRank >= node.maxRank) return false
+        val cost = node.costForNextRank(currentRank)
+        if (cur.skillPoints < cost) return false
+        if (node.prerequisiteId != null && !cur.isSkillUnlocked(node.prerequisiteId)) return false
 
+        val newRanks = cur.skillRanks.toMutableMap().apply { put(node.id, currentRank + 1) }
         val updated = cur.copy(
-            skillPoints = cur.skillPoints - node.costSp,
-            unlockedSkillIds = cur.unlockedSkillIds + node.id
+            skillPoints = cur.skillPoints - cost,
+            unlockedSkillIds = cur.unlockedSkillIds + node.id,
+            skillRanks = newRanks
+        )
+        commitAndSave(updated)
+        return true
+    }
+
+    fun upgradeResource(item: ShinobiResourceItem): Boolean {
+        val cur = _progress.value
+        val lv = cur.getResourceLevel(item.id)
+        if (lv >= item.maxLevel) return false
+        val cost = item.costForNext(lv)
+        if (cur.gold < cost) return false
+
+        val newResources = cur.resourceLevels.toMutableMap().apply { put(item.id, lv + 1) }
+        val updated = cur.copy(
+            gold = cur.gold - cost,
+            resourceLevels = newResources
+        )
+        commitAndSave(updated)
+        return true
+    }
+
+    fun upgradeSquadCharacter(characterId: String): Boolean {
+        val cur = _progress.value
+        val hero = CharacterCatalog.getById(characterId)
+        if (!hero.isUnlockedFor(cur)) return false
+        val currentRank = cur.getSquadRank(hero.id)
+        if (currentRank >= SquadRules.MAX_ALLY_RANK) return false
+        val cost = SquadRules.allyUpgradeCost(currentRank)
+        if (cur.gold < cost) return false
+
+        val newSquadRanks = cur.squadUpgradeLevels.toMutableMap().apply { put(hero.id, currentRank + 1) }
+        val updated = cur.copy(
+            gold = cur.gold - cost,
+            squadUpgradeLevels = newSquadRanks
         )
         commitAndSave(updated)
         return true
@@ -416,6 +490,15 @@ class ProgressRepository(private val context: Context) {
         val bijuuMapObj = JSONObject()
         p.assignedBijuuByCharacter.forEach { (k, v) -> bijuuMapObj.put(k, v) }
         obj.put("assignedBijuuByCharacter", bijuuMapObj)
+        val skillRanksObj = JSONObject()
+        p.skillRanks.forEach { (k, v) -> skillRanksObj.put(k, v) }
+        obj.put("skillRanks", skillRanksObj)
+        val resLvObj = JSONObject()
+        p.resourceLevels.forEach { (k, v) -> resLvObj.put(k, v) }
+        obj.put("resourceLevels", resLvObj)
+        val squadLvObj = JSONObject()
+        p.squadUpgradeLevels.forEach { (k, v) -> squadLvObj.put(k, v) }
+        obj.put("squadUpgradeLevels", squadLvObj)
         return obj.toString()
     }
 
@@ -524,6 +607,39 @@ class ProgressRepository(private val context: Context) {
                 }
             }
 
+            val skillRanksMap = mutableMapOf<String, Int>()
+            val skillRanksObj = obj.optJSONObject("skillRanks")
+            if (skillRanksObj != null) {
+                val keys = skillRanksObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = skillRanksObj.optInt(k, 0)
+                    if (v > 0) skillRanksMap[k] = v
+                }
+            }
+
+            val resLevelsMap = mutableMapOf<String, Int>()
+            val resObj = obj.optJSONObject("resourceLevels")
+            if (resObj != null) {
+                val keys = resObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = resObj.optInt(k, 0)
+                    if (v > 0) resLevelsMap[k] = v
+                }
+            }
+
+            val squadLevelsMap = mutableMapOf<String, Int>()
+            val squadLvObj = obj.optJSONObject("squadUpgradeLevels")
+            if (squadLvObj != null) {
+                val keys = squadLvObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = squadLvObj.optInt(k, 1).coerceIn(1, SquadRules.MAX_ALLY_RANK)
+                    squadLevelsMap[k] = v
+                }
+            }
+
             PlayerProgress(
                 profileCreated = profileCreated,
                 playerName = if (profileCreated && savedName.isBlank()) "Shinobi" else savedName,
@@ -533,6 +649,9 @@ class ProgressRepository(private val context: Context) {
                 gold = obj.optInt("gold", 160).coerceAtLeast(0),
                 skillPoints = obj.optInt("skillPoints", 1).coerceAtLeast(0),
                 unlockedSkillIds = skills,
+                skillRanks = skillRanksMap,
+                resourceLevels = resLevelsMap,
+                squadUpgradeLevels = squadLevelsMap,
                 unlockedCharacterIds = unlockedChars,
                 selectedCharacterId = selectedId,
                 equippedWeaponId = obj.optString("equippedWeaponId", "iron_kunai"),

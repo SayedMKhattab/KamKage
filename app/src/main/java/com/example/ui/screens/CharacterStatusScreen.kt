@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
@@ -42,6 +44,8 @@ import com.example.data.EquipmentCatalog
 import com.example.data.EquipmentItem
 import com.example.data.EquipmentSlot
 import com.example.data.PlayerProgress
+import com.example.data.ShinobiResourceItem
+import com.example.data.TrainingResourceCatalog
 import com.example.ui.GameStrings
 import com.example.ui.GearScreenMode
 import com.example.ui.components.ScreenTopBar
@@ -56,6 +60,7 @@ fun CharacterStatusScreen(
     initialMode: GearScreenMode = GearScreenMode.UPGRADE,
     onBuyOrEquip: (EquipmentItem) -> Unit,
     onUpgrade: (EquipmentItem) -> Unit,
+    onUpgradeResource: (ShinobiResourceItem) -> Boolean = { false },
     onBack: () -> Unit
 ) {
     val lang = progress.language
@@ -81,14 +86,19 @@ fun CharacterStatusScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
                 ScreenTopBar(
-                    title = if (mode == GearScreenMode.STORE) strings.storeScreenTitle else strings.forgeScreenTitle,
+                    title = when (mode) {
+                        GearScreenMode.STORE -> strings.storeScreenTitle
+                        GearScreenMode.RESOURCES -> strings.resourcesScreenTitle
+                        GearScreenMode.UPGRADE -> strings.forgeScreenTitle
+                    },
                     progress = progress,
                     onBack = onBack
                 )
 
                 Row(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -103,10 +113,15 @@ fun CharacterStatusScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                            ) {
                                 Text(
                                     text = GameStrings.heroName(hero, lang).uppercase(),
                                     color = KemColors.TextPrimary,
@@ -119,7 +134,7 @@ fun CharacterStatusScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(6.dp))
 
                                 StatRow(strings.statMaxHp, "${stats.maxHp}", KemColors.CrimsonRed)
                                 StatRow(strings.statMaxChakra, "${stats.maxChakra}", KemColors.ChakraPurple)
@@ -130,7 +145,7 @@ fun CharacterStatusScreen(
                                 StatRow(strings.statChakraRegen, "${"%.1f".format(stats.chakraRegenPerSec)}/s", KemColors.ChakraCyan)
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ShinobiButton(
                                     text = strings.gearForgeBtn,
                                     onClick = { mode = GearScreenMode.UPGRADE },
@@ -143,6 +158,12 @@ fun CharacterStatusScreen(
                                     primaryColor = if (mode == GearScreenMode.STORE) KemColors.GoldCoin else Color(0xFF2D253B),
                                     modifier = Modifier.weight(1f).testTag("mode_store_tab")
                                 )
+                                ShinobiButton(
+                                    text = strings.resourcesBtn,
+                                    onClick = { mode = GearScreenMode.RESOURCES },
+                                    primaryColor = if (mode == GearScreenMode.RESOURCES) KemColors.ChakraCyan else Color(0xFF2D253B),
+                                    modifier = Modifier.weight(1f).testTag("mode_resources_tab")
+                                )
                             }
                         }
                     }
@@ -152,6 +173,74 @@ fun CharacterStatusScreen(
                             .weight(1.48f)
                             .fillMaxHeight()
                     ) {
+                        if (mode == GearScreenMode.RESOURCES) {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxSize().testTag("resources_list")
+                            ) {
+                                items(TrainingResourceCatalog.resources, key = { it.id }) { res ->
+                                    val lv = progress.getResourceLevel(res.id)
+                                    val isMax = lv >= res.maxLevel
+                                    val cost = res.costForNext(lv)
+                                    val canAfford = progress.gold >= cost
+
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = KemColors.CardSurface.copy(alpha = 0.94f),
+                                        border = BorderStroke(1.dp, res.accentColor.copy(alpha = 0.65f)),
+                                        modifier = Modifier.testTag("resource_card_${res.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (lang == AppLanguage.AR) res.nameAr else res.name,
+                                                        color = KemColors.TextPrimary,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontSize = 14.sp
+                                                    )
+                                                    Text(
+                                                        text = "${strings.levelShort} $lv/${res.maxLevel}",
+                                                        color = KemColors.GoldCoin,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.sp
+                                                    )
+                                                }
+                                                Text(
+                                                    text = if (lang == AppLanguage.AR) res.descriptionAr else res.description,
+                                                    color = KemColors.TextSecondary,
+                                                    fontSize = 11.sp
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = if (lang == AppLanguage.AR) res.bonusLabelAr else res.bonusLabel,
+                                                    color = res.accentColor,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+
+                                            ShinobiButton(
+                                                text = if (isMax) strings.maxBtn else strings.upFmt(cost),
+                                                onClick = { onUpgradeResource(res) },
+                                                enabled = !isMax && canAfford,
+                                                primaryColor = res.accentColor,
+                                                modifier = Modifier.testTag("upgrade_resource_${res.id}")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
                         SecondaryTabRow(
                             selectedTabIndex = selectedSlot.ordinal,
                             containerColor = KemColors.CardSurface.copy(alpha = 0.92f),
@@ -266,6 +355,7 @@ fun CharacterStatusScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

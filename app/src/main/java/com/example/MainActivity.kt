@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                                 initialMode = current.mode,
                                 onBuyOrEquip = vm::buyOrEquipItem,
                                 onUpgrade = vm::upgradeEquipment,
+                                onUpgradeResource = vm::upgradeResource,
                                 onBack = { vm.navigateTo(GameScreen.MainMenu) }
                             )
                         }
@@ -142,7 +143,14 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         is GameScreen.BattleArena -> {
-                            val engine = remember(current.stage.id, progress.selectedCharacterId) {
+                            val engine = remember(
+                                current.stage.id,
+                                progress.selectedCharacterId,
+                                progress.squadMemberIds,
+                                progress.squadUpgradeLevels,
+                                progress.resourceLevels,
+                                progress.skillRanks
+                            ) {
                                 vm.createCombatEngine(current.stage)
                             }
                             val stats = remember(progress) {
@@ -180,6 +188,7 @@ class MainActivity : ComponentActivity() {
                                 onUpdateHaptics = { vm.updateSettings(haptics = it) },
                                 onUpdateDifficulty = { vm.updateSettings(difficulty = it) },
                                 onUpdateLanguage = { vm.updateSettings(language = it) },
+                                onRedeemCode = vm::redeemSecretCode,
                                 onResetSave = vm::resetProgress,
                                 onBack = { vm.navigateTo(GameScreen.MainMenu) }
                             )
@@ -188,6 +197,7 @@ class MainActivity : ComponentActivity() {
                             SquadAndBijuuScreen(
                                 progress = progress,
                                 onAssignSquadMember = vm::assignSquadMember,
+                                onUpgradeSquadCharacter = vm::upgradeSquadCharacter,
                                 onBuyAndAssignBijuu = vm::buyAndAssignBijuu,
                                 onUnequipBijuu = vm::unequipBijuu,
                                 onBack = { vm.navigateTo(GameScreen.MainMenu) }

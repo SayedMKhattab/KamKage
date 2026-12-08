@@ -65,7 +65,8 @@ data class FighterState(
     val bijuuId: String? = null,
     val bijuuTails: Int = 0,
     val bijuuColor: Color? = null,
-    var bijuuBombCooldown: Float = 4.2f
+    var bijuuBombCooldown: Float = 4.2f,
+    val squadRank: Int = 1
 ) {
     val isGrounded: Boolean get() = y >= 0f
 }
@@ -195,5 +196,6 @@ data class CombatInputState(
 data class SquadCompanionSpec(
     val character: com.example.data.CharacterTemplate,
     val stats: com.example.data.ComputedPlayerStats,
-    val bijuu: com.example.data.BijuuBeast? = null
+    val bijuu: com.example.data.BijuuBeast? = null,
+    val allyRank: Int = 1
 )

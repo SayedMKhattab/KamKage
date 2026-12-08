@@ -66,6 +66,7 @@ import com.example.data.PlayerProgress
 import com.example.data.SquadRules
 import com.example.ui.AppStrings
 import com.example.ui.GameStrings
+import com.example.ui.arena.bijuuSpriteResIdFor
 import com.example.ui.arena.portraitResIdFor
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.ShinobiButton
@@ -77,6 +78,7 @@ import kotlin.math.roundToInt
 fun SquadAndBijuuScreen(
     progress: PlayerProgress,
     onAssignSquadMember: (slotIndex: Int, characterId: String?) -> Boolean,
+    onUpgradeSquadCharacter: (characterId: String) -> Boolean = { false },
     onBuyAndAssignBijuu: (beast: BijuuBeast, characterId: String) -> Boolean,
     onUnequipBijuu: (characterId: String) -> Boolean,
     onBack: () -> Unit
@@ -140,7 +142,13 @@ fun SquadAndBijuuScreen(
                                 color = KemColors.TextSecondary,
                                 fontSize = 10.sp
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = strings.mirrorRuleHint,
+                                color = KemColors.GoldCoin,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                            Spacer(Modifier.height(6.dp))
 
                             LazyColumn(
                                 modifier = Modifier
@@ -179,7 +187,13 @@ fun SquadAndBijuuScreen(
                                     val assignedId = if (isUnlocked) progress.squadMemberIds.getOrNull(slotIdx) else null
                                     val assignedChar = assignedId?.let { CharacterCatalog.getById(it) }
                                     val bijuu = assignedChar?.let { progress.bijuuForCharacter(it.id) }
-                                    val power = assignedChar?.let { progress.computeStats(it.id).powerRating } ?: 0
+                                    val allyRank = assignedChar?.let { progress.getSquadRank(it.id) } ?: 1
+                                    val allyPower = assignedChar?.let {
+                                        val base = progress.computeStats(it.id).powerRating
+                                        (base * SquadRules.allyAtkMultiplier(allyRank)).roundToInt()
+                                    } ?: 0
+                                    val upgCost = SquadRules.allyUpgradeCost(allyRank)
+                                    val isAllyMax = allyRank >= SquadRules.MAX_ALLY_RANK
 
                                     SquadMemberCard(
                                         slotTitle = "${strings.slotPrefix} ${slotIdx + 1}",
@@ -187,7 +201,14 @@ fun SquadAndBijuuScreen(
                                             ?: strings.emptySlotLabel,
                                         characterId = assignedChar?.id,
                                         bijuu = bijuu,
-                                        power = power,
+                                        power = allyPower,
+                                        allyRank = if (assignedChar != null) allyRank else null,
+                                        upgradeCost = if (assignedChar != null && !isAllyMax) upgCost else null,
+                                        canAffordUpgrade = progress.gold >= upgCost,
+                                        isAllyMax = isAllyMax,
+                                        onUpgradeAlly = if (assignedChar != null && !isAllyMax) {
+                                            { onUpgradeSquadCharacter(assignedChar.id) }
+                                        } else null,
                                         isSelectedTarget = assignedChar != null && targetCharId == assignedChar.id,
                                         isUnlocked = isUnlocked,
                                         requiredLevel = reqLevel,
@@ -458,6 +479,11 @@ private fun SquadMemberCard(
     characterId: String?,
     bijuu: BijuuBeast?,
     power: Int,
+    allyRank: Int? = null,
+    upgradeCost: Int? = null,
+    canAffordUpgrade: Boolean = false,
+    isAllyMax: Boolean = false,
+    onUpgradeAlly: (() -> Unit)? = null,
     isSelectedTarget: Boolean,
     isUnlocked: Boolean,
     requiredLevel: Int,
@@ -555,6 +581,14 @@ private fun SquadMemberCard(
                             )
                         }
                     }
+                    if (allyRank != null) {
+                        Text(
+                            text = strings.allyRankFmt(allyRank, SquadRules.MAX_ALLY_RANK),
+                            color = KemColors.GoldCoin,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 8.sp
+                        )
+                    }
                 }
 
                 Text(
@@ -583,6 +617,18 @@ private fun SquadMemberCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+
+            if (characterId != null && allyRank != null) {
+                ShinobiButton(
+                    text = if (isAllyMax) strings.maxBtn else strings.trainAllyBtnFmt(upgradeCost ?: 0),
+                    onClick = { onUpgradeAlly?.invoke() },
+                    enabled = !isAllyMax && canAffordUpgrade && onUpgradeAlly != null,
+                    primaryColor = if (isAllyMax) KemColors.GoldCoin else KemColors.EmeraldWin,
+                    modifier = Modifier
+                        .height(36.dp)
+                        .testTag("upgrade_squad_$characterId")
+                )
             }
 
             if (onEditClick != null) {
@@ -638,25 +684,42 @@ private fun BijuuShopRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Tail orb badge
+            // Bijuu beast sprite preview + tail pill
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(beast.glowColor, beast.primaryColor, Color(0xFF120B1C))
+                            colors = listOf(beast.glowColor.copy(alpha = 0.25f), Color(0xFF120B1C))
                         )
                     )
-                    .border(1.5.dp, beast.glowColor, CircleShape),
+                    .border(1.2.dp, beast.glowColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "${beast.tails}T",
-                    color = Color.White,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 15.sp
+                Image(
+                    painter = painterResource(id = bijuuSpriteResIdFor(beast.id)),
+                    contentDescription = if (lang == AppLanguage.AR) beast.nameAr else beast.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(3.dp)
                 )
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = Color(0xCC0D0914),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(2.dp)
+                ) {
+                    Text(
+                        text = "${beast.tails}T",
+                        color = beast.glowColor,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 8.sp,
+                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
+                    )
+                }
             }
 
             Column(modifier = Modifier.weight(1f)) {

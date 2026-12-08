@@ -207,7 +207,22 @@ data class AppStrings(
     val chapterLabelFmt: (Int, Int) -> String,
     val jumpCurrentStageBtn: String,
     val enemiesAliveFmt: (Int, Int) -> String,
-    val newSquadSlotsFmt: (Int) -> String
+    val newSquadSlotsFmt: (Int) -> String,
+
+    // Secret Code Redemption
+    val secretCodeHeader: String,
+    val secretCodePlaceholder: String,
+    val redeemCodeBtn: String,
+    val redeemSuccessMsg: String,
+    val redeemInvalidMsg: String,
+
+    // Skill Ranks, Training Resources & Squad Evolution
+    val resourcesBtn: String,
+    val resourcesScreenTitle: String,
+    val skillRankFmt: (Int, Int) -> String,
+    val allyRankFmt: (Int, Int) -> String,
+    val trainAllyBtnFmt: (Int) -> String,
+    val mirrorRuleHint: String
 )
 
 object GameStrings {
@@ -388,7 +403,7 @@ object GameStrings {
         unlockAtLevelFmt = { req -> "Unlocks at LV $req" },
         tapToAssignLabel = "Select Shinobi for Slot",
         clearSlotBtn = "Clear",
-        bijuuShrineHeader = "TAILED BEASTS (BIJUU 1–9 TAILS)",
+        bijuuShrineHeader = "TAILED BEASTS (BIJUU 1–10 TAILS)",
         targetCharacterLabel = "Bonding Bijuu For:",
         buyBijuuForCharFmt = { price -> "Buy ${price}G" },
         equipBijuuBtn = "Equip",
@@ -398,7 +413,20 @@ object GameStrings {
         chapterLabelFmt = { start, end -> "$start–$end" },
         jumpCurrentStageBtn = "Current",
         enemiesAliveFmt = { alive, total -> "$alive/$total FOES" },
-        newSquadSlotsFmt = { count -> "NEW AUTO-SQUAD ALLY UNLOCKED! (+$count)" }
+        newSquadSlotsFmt = { count -> "NEW AUTO-SQUAD ALLY UNLOCKED! (+$count)" },
+
+        secretCodeHeader = "SECRET CODE",
+        secretCodePlaceholder = "Enter secret code...",
+        redeemCodeBtn = "Redeem",
+        redeemSuccessMsg = "Unlocked 9,999,999 Gold, Level 100 & all 500 stages!",
+        redeemInvalidMsg = "Invalid code.",
+
+        resourcesBtn = "Resources",
+        resourcesScreenTitle = "Shinobi Resources & Training",
+        skillRankFmt = { cur, max -> "Lv $cur/$max" },
+        allyRankFmt = { cur, max -> "Ally Lv $cur/$max" },
+        trainAllyBtnFmt = { cost -> "Train ${cost}G" },
+        mirrorRuleHint = "Each active companion spawns +1 mirrored enemy!"
     )
 
     private val AR = AppStrings(
@@ -578,7 +606,7 @@ object GameStrings {
         unlockAtLevelFmt = { req -> "يفتح عند مستوى $req" },
         tapToAssignLabel = "اختر شخصية للخانة",
         clearSlotBtn = "إزالة",
-        bijuuShrineHeader = "وحوش البيجو (1 إلى 9 ذيول)",
+        bijuuShrineHeader = "وحوش البيجو (1 إلى 10 ذيول)",
         targetCharacterLabel = "شراء / ربط البيجو لـ:",
         buyBijuuForCharFmt = { price -> "شراء ${price} ذ" },
         equipBijuuBtn = "تجهيز",
@@ -588,7 +616,20 @@ object GameStrings {
         chapterLabelFmt = { start, end -> "$start–$end" },
         jumpCurrentStageBtn = "الحالية",
         enemiesAliveFmt = { alive, total -> "$alive/$total أعداء" },
-        newSquadSlotsFmt = { count -> "انضم مقاتل جديد لفريقك القتالي التلقائي! (+$count)" }
+        newSquadSlotsFmt = { count -> "انضم مقاتل جديد لفريقك القتالي التلقائي! (+$count)" },
+
+        secretCodeHeader = "الكود السري",
+        secretCodePlaceholder = "أدخل الكود السري...",
+        redeemCodeBtn = "تفعيل",
+        redeemSuccessMsg = "تم فتح 9,999,999 ذهب، مستوى 100، وجميع الـ 500 مرحلة!",
+        redeemInvalidMsg = "الكود غير صحيح.",
+
+        resourcesBtn = "الموارد",
+        resourcesScreenTitle = "الموارد والتدريب بالذهب",
+        skillRankFmt = { cur, max -> "مستوى $cur/$max" },
+        allyRankFmt = { cur, max -> "مساعد $cur/$max" },
+        trainAllyBtnFmt = { cost -> "تطوير ${cost} ذ" },
+        mirrorRuleHint = "كل مرافق تفعّله يزيد عدواً إضافياً للخصم!"
     )
 
     fun forLanguage(lang: AppLanguage): AppStrings = when (lang) {
@@ -885,12 +926,15 @@ object GameStrings {
             "tai_1" -> "كاتا القبضة الحديدية"
             "tai_2" -> "خطوة الظل"
             "tai_3" -> "فنون الكومبو الفتاكة"
+            "tai_4" -> "اندفاع البوابات الثماني"
             "nin_1" -> "ختم اللهب القرمزي"
             "nin_2" -> "موجة التنين المزدوج"
             "nin_3" -> "إيقاظ كسوف الكاغي"
+            "nin_4" -> "إتقان اللفافة المحرمة"
             "chk_1" -> "وعاء الحيوية"
             "chk_2" -> "مخزون التشاكرا العميق"
             "chk_3" -> "التدفق السماوي الفائق"
+            "chk_4" -> "ختم قيادة الحكيم"
             else -> node.name
         }
     }
@@ -898,15 +942,18 @@ object GameStrings {
     fun skillEffect(node: SkillNode, lang: AppLanguage): String {
         if (lang == AppLanguage.EN) return node.effectSummary
         return when (node.id) {
-            "tai_1" -> "+12 قوة هجوم"
-            "tai_2" -> "+16 سرعة وزيادة وقت التفادي"
-            "tai_3" -> "+15% ضربة حرجة و +22% ضرر الكومبو"
-            "nin_1" -> "+20% ضرر الخاصة و -5 تكلفة تشاكرا"
-            "nin_2" -> "إطلاق مقذوفين في الجوتسو الخاص"
-            "nin_3" -> "تحول: +35% هجوم، +20% سرعة وهالة تشاكرا"
-            "chk_1" -> "+80 صحة قصوى و +8 دفاع"
-            "chk_2" -> "+40 تشاكرا قصوى و +50% تجدد تشاكرا"
-            "chk_3" -> "+35% ضرر القاضية وشفاء 15% صحة عند التفعيل"
+            "tai_1" -> "+12 هجوم لكل مستوى"
+            "tai_2" -> "+12 سرعة وتفادي أطول (+4 سرعة/مستوى)"
+            "tai_3" -> "+10% حرج و +15% كومبو (+3%/+6% لكل مستوى)"
+            "tai_4" -> "+22 هجوم و +8% ضرر حرج لكل مستوى"
+            "nin_1" -> "+12% ضرر الخاصة لكل مستوى و -5 تشاكرا"
+            "nin_2" -> "موجة مزدوجة و +10% ضرر التقنية لكل مستوى"
+            "nin_3" -> "إيقاظ (+35% هجوم) و +1.5ث مدة/مستوى"
+            "nin_4" -> "+10% ضرر جميع الجوتسو والبيجو لكل مستوى"
+            "chk_1" -> "+80 صحة و +8 دفاع لكل مستوى"
+            "chk_2" -> "+28 تشاكرا و +15% تجدد لكل مستوى"
+            "chk_3" -> "+20% قاضية (+10%/مستوى) وشفاء 15% صحة"
+            "chk_4" -> "+9% قوة الفريق المساعد والبيجو لكل مستوى"
             else -> node.effectSummary
         }
     }
@@ -917,12 +964,15 @@ object GameStrings {
             "tai_1" -> "يقسي ضربات النينجا بتركيز طاقة عالية."
             "tai_2" -> "يطيل مدة التفادي المناعي وخفة الحركة."
             "tai_3" -> "يوجه دقة قاتلة في كل سلسلة ضربات."
+            "tai_4" -> "يحرر حدود البوابات الداخلية في كل ضربة."
             "nin_1" -> "يعزز الجوتسو الخاص بلهب تشاكرا مركز."
             "nin_2" -> "يطلق موجة كوناي ولهب إضافية خارقة."
             "nin_3" -> "يفتح زر التحول والإيقاظ أثناء القتال."
+            "nin_4" -> "يربط الجوتسو المحرمة بطاقة البيجو والقتال."
             "chk_1" -> "يقوي مسارات الطاقة ضد الضربات العنيفة."
             "chk_2" -> "يوسع مخزون التشاكرا ويسرع استعادتها."
             "chk_3" -> "يضاعف قوة القدرة القاضية ويعالج جزءاً من الصحة."
+            "chk_4" -> "يقوي شخصيات فريقك القتالي التلقائي والبيجو."
             else -> node.description
         }
     }
